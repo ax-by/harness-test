@@ -110,6 +110,7 @@ bash core/scripts/run-skill-eval.sh core/skills/check-spec     # 여러 skill을
 
 ## 하네스 개선
 - 시점: 같은 지적 두 번째, 기능 완료(`check-spec`이 `retro`를 권함), skill 수정, 모델·Claude Code 큰 업데이트, 한 달에 한 번. 모델 변경과 30일 경과는 SessionStart 훅이 하루 한 번 알린다.
+- skill eval은 CI를 켜면 매주 월요일에 모든 skill을 자동으로 돌린다(`skill-eval.yml`). 한 번 돌 때 eval 케이스마다 skill이 있을 때와 없을 때 두 번씩 `claude -p`를 실행하므로 구독 사용량을 쓴다.
 - 적용: `retro` 제안 중 사용자가 고른 것만, `~/agent-harness`에서 연 세션에서 적용하고 `HARNESS_CHANGELOG.md`에 한 줄 남긴다. 점검 뒤 `.last-audit`을 갱신한다.
 
 ## 첫 실행에서 확인할 것 (사용자 컴퓨터, Windows native)

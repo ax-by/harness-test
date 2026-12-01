@@ -12,7 +12,7 @@ on:
     paths:
       - "core/skills/**"
   schedule:
-    - cron: "17 3 1 * *"   # 한 달에 한 번 (매월 1일 03:17 UTC)
+    - cron: "17 3 * * 1"   # 매주 월요일 03:17 UTC. 정기 실행 때는 모든 skill을 eval한다
   workflow_dispatch:
 
 jobs:
