@@ -89,7 +89,8 @@ link_skills() {
 add_lines() {   # $1 파일에 나머지 인자 줄 중 없는 줄만 더한다(다시 실행해도 결과가 같다)
   f=$1; shift; mkdir -p "$(dirname "$f")"; [ -e "$f" ] || : > "$f"
   for l in "$@"; do
-    grep -qxF -- "$l" "$f" && continue
+    l=${l%$'\r'}   # Windows에서 CRLF로 체크아웃된 템플릿·대상 파일도 같은 줄로 본다
+    tr -d '\r' < "$f" | grep -qxF -- "$l" && continue
     [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
     echo "$l" >> "$f"; echo "  추가: $f ← $l"
   done
