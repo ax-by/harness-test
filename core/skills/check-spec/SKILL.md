@@ -11,7 +11,7 @@ background: false
 
 ## 준비
 1. 작업 이름을 구한다: 현재 브랜치 이름에서 `worktree-`를 떼고 `/`를 `-`로 바꾼다.
-2. `spec/<작업 이름>.md`와 `plan/<작업 이름>.md`를 읽는다. 둘 중 하나라도 없으면 무엇이 없는지 보고하고 끝낸다.
+2. 작업 문서 폴더(`bash ~/agent-harness/core/scripts/work-docs.sh`의 출력)의 `spec/<작업 이름>.md`와 `plan/<작업 이름>.md`를 읽는다. 둘 중 하나라도 없으면 무엇이 없는지 보고하고 끝낸다.
 3. 기본 브랜치를 정한다: `git symbolic-ref --short refs/remotes/origin/HEAD`의 결과에서 `origin/`을 뗀 것, 없으면 `main`.
 4. 바뀐 파일을 모은다: `git diff --name-status $(git merge-base HEAD <기본 브랜치>)` 와 `git status --short`. 병렬로 merge한 커밋도 이 diff에 들어간다.
 

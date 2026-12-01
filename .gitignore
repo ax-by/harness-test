@@ -1,4 +1,4 @@
 # skill-creator 작업 결과
 core/skills/*-workspace/
-# 점검 알림을 보낸 날짜 (컴퓨터마다 다름)
-.audit-notified
+# 하네스 점검 상태 (컴퓨터마다 다름): 점검 기록, 마지막으로 본 모델, 다시 알리기 기록
+.state/

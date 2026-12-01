@@ -55,7 +55,9 @@ jobs:
         if: steps.pick.outputs.list != ''
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: bash core/scripts/run-skill-eval.sh ${{ steps.pick.outputs.list }}
+        run: |
+          ln -sfn "$GITHUB_WORKSPACE" "$HOME/agent-harness"   # skill이 부르는 ~/agent-harness/core/scripts/work-docs.sh
+          bash core/scripts/run-skill-eval.sh ${{ steps.pick.outputs.list }}
 
       - name: 결과 올리기
         if: always() && steps.pick.outputs.list != ''

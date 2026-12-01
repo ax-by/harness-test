@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## 볼 것
 - 이번 세션의 대화: 사용자가 교정한 내용, 에이전트가 반복한 실패, 지침이나 skill 때문에 생긴 실패
-- `plan/<작업 이름>.md`의 `## 결정·메모` (작업 이름: 브랜치 이름에서 `worktree-`를 떼고 `/`를 `-`로 바꾼 것)
+- 작업 문서 폴더(`bash ~/agent-harness/core/scripts/work-docs.sh`의 출력)의 `plan/<작업 이름>.md`의 `## 결정·메모` (작업 이름: 브랜치 이름에서 `worktree-`를 떼고 `/`를 `-`로 바꾼 것)
 - commit-msg 훅 기록: `$(git rev-parse --git-common-dir)/plan-sync.log`
 - `check-spec` 결과가 대화에 있으면 그 결과
 

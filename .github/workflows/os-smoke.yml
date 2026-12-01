@@ -68,9 +68,10 @@ jobs:
           bash "$H/install.sh" --host agy
           [ -f "$HOME/.agents/skills/spec/SKILL.md" ] && [ -f "$HOME/.gemini/config/skills/spec/SKILL.md" ] || { echo "FAIL: codex/agy skill 링크"; exit 1; }
           if bash "$H/install.sh" --host </dev/null; then echo "FAIL: 인자 없는 --host가 성공함"; exit 1; fi
+          [ -d "$H/.state" ] || { echo "FAIL: .state 폴더"; exit 1; }
           echo "OK install"
 
-      - name: 훅 (OS 경로 입력, 한글 intent 5,000자, CRLF .last-audit, 다시 알리기 간격)
+      - name: 훅 (OS 경로 입력, 한글 intent 5,000자, CRLF 점검 기록, 다시 알리기 간격, 점검 완료 기록)
         run: |
           set -euo pipefail
           export HOME="$FH"; H="$HOME/agent-harness"
@@ -78,27 +79,65 @@ jobs:
           nat() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
           R="$(up "$RUNNER_TEMP")/r"; mkdir -p "$R/sub" && cd "$R"
           git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init
-          git checkout -qb worktree-feat/x && mkdir -p intent
+          git checkout -qb worktree-feat/x && mkdir -p intent && : > .sstack
           PYTHONIOENCODING=utf-8 python -c "print('가'*5000)" > intent/feat-x.md
           out=$(jq -n --arg cwd "$(nat "$R/sub")" '{source:"compact",cwd:$cwd}' | bash "$HOME/.claude/hooks/session-start.sh")
           echo "$out" | grep -q -- '--- intent/feat-x.md ---' || { echo "FAIL: 한글 5,000자 intent가 전문으로 들어가지 않음(글자 수 세기)"; echo "$out" | head -3; exit 1; }
           out=$(jq -n --arg cwd "$(nat "$R")" '{cwd:$cwd}' | bash "$HOME/.claude/hooks/pre-compact.sh")
           echo "$out" | grep -q 'intent/feat-x.md' || { echo "FAIL: pre-compact"; echo "$out"; exit 1; }
-          printf '2026-10-01\r\nmodel-x\r\n' > "$H/.last-audit"; rm -f "$H/.audit-notified"
+          printf '2026-10-01\r\nmodel-x\r\n' > "$H/.state/last-audit"; rm -f "$H/.state/audit-notified"
           got=""
           for d in 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-10 2026-12-11; do
             o=$(echo '{"source":"startup","model":"model-x"}' | HARNESS_TODAY=$d bash "$HOME/.claude/hooks/session-start.sh")
-            [ -n "$o" ] && got="${got}1" || got="${got}0"
+            printf '%s' "$o" | jq -e .systemMessage >/dev/null 2>&1 && got="${got}1" || got="${got}0"   # 사용자 알림만 센다
           done
           [ "$got" = 110101 ] || { echo "FAIL: 다시 알리기 간격 기대 110101, 실제 $got"; exit 1; }
-          printf '%s\r\nmodel-x\r\n' "$(date +%F)" > "$H/.last-audit"; rm -f "$H/.audit-notified"
+          rm -f "$H/.state/audit-notified"
+          o=$(echo '{"source":"startup","model":"model-y"}' | HARNESS_TODAY=2026-10-02 bash "$HOME/.claude/hooks/session-start.sh")
+          echo "$o" | jq -r .systemMessage | grep -q 'model-x → model-y' || { echo "FAIL: 모델 변경 알림 문구: $o"; exit 1; }
+          rm -f "$H/.state/last-audit" "$H/.state/audit-notified"      # 첫 실행: 기록 파일이 없을 때만 알림 없이 기준을 적는다
+          o=$(echo '{"source":"startup","model":"model-x"}' | HARNESS_TODAY=2026-12-01 bash "$HOME/.claude/hooks/session-start.sh")
+          [ -z "$o" ] || { echo "FAIL: 첫 실행에서 알림이 뜸: $o"; exit 1; }
+          [ "$(tr -d '\r' < "$H/.state/last-audit" | paste -sd' ' -)" = "2026-12-01 model-x" ] || { echo "FAIL: 첫 실행 기준 기록"; cat "$H/.state/last-audit"; exit 1; }
+          printf '2026-11-25\r\n' > "$H/.state/last-audit"                  # 모델 없이 시작했던 기록: 모델만 더하고 날짜는 그대로
+          o=$(echo '{"source":"startup","model":"model-x"}' | HARNESS_TODAY=2026-12-01 bash "$HOME/.claude/hooks/session-start.sh")
+          [ -z "$o" ] || { echo "FAIL: 모델 추가 때 알림이 뜸: $o"; exit 1; }
+          [ "$(tr -d '\r' < "$H/.state/last-audit" | paste -sd' ' -)" = "2026-11-25 model-x" ] || { echo "FAIL: 모델 추가 기록"; cat "$H/.state/last-audit"; exit 1; }
+          printf '%s\r\nmodel-x\r\n' "$(date +%F)" > "$H/.state/last-audit"; rm -f "$H/.state/audit-notified"
           out=$(echo '{"source":"startup","model":"model-x"}' | bash "$HOME/.claude/hooks/session-start.sh")
-          [ -z "$out" ] || { echo "FAIL: CRLF .last-audit에서 알림이 뜸: $out"; exit 1; }
+          [ -z "$out" ] || { echo "FAIL: CRLF 점검 기록에서 알림이 뜸: $out"; exit 1; }
+          printf '2026-01-01\nmodel-x\n' > "$H/.state/last-audit"; echo model-y > "$H/.state/last-model"
+          HOME="$HOME" bash "$H/core/scripts/audit-done.sh" >/dev/null
+          [ "$(tail -n1 "$H/.state/last-audit")" = model-y ] || { echo "FAIL: audit-done 모델 기록"; cat "$H/.state/last-audit"; exit 1; }
+          out=$(echo '{"source":"startup","model":"model-y"}' | bash "$HOME/.claude/hooks/session-start.sh")
+          [ -z "$out" ] || { echo "FAIL: audit-done 뒤에도 알림이 뜸: $out"; exit 1; }
           mkdir -p "$R/bad" && printf -- '---\nname: Bad_Name\ndescription: x\n---\n' > "$R/bad/SKILL.md"
           py=$(jq -r '.hooks.PostToolUse[0].hooks[0].command' "$HOME/.claude/settings.json" | cut -d' ' -f1)
           set +e; jq -n --arg f "$(nat "$R/bad/SKILL.md")" '{tool_input:{file_path:$f}}' | "$py" "$HOME/.claude/hooks/check-skill.py" --hook; rc=$?; set -e
           [ "$rc" = 2 ] || { echo "FAIL: check-skill 훅 종료 코드 $rc"; exit 1; }
           echo "OK hooks"
+
+      - name: repo 적용 (--project, --project --local, work-docs.sh)
+        run: |
+          set -euo pipefail
+          export HOME="$FH"; H="$HOME/agent-harness"
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          R="$(up "$RUNNER_TEMP")/apply"; mkdir -p "$R/p" "$R/l"
+          cd "$R/p" && git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m i
+          bash "$H/install.sh" --project > out1.txt; cat out1.txt
+          for f in AGENTS.md CLAUDE.md .claude/settings.json .sstack .githooks/commit-msg; do [ -e "$f" ] || { echo "FAIL: --project가 $f 를 만들지 않음"; exit 1; }; done
+          [ "$(git config core.hooksPath)" = .githooks ] || { echo "FAIL: core.hooksPath"; exit 1; }
+          [ "$(bash "$H/core/scripts/work-docs.sh" | tr -d '\r')" = "$(git rev-parse --show-toplevel)" ] || { echo "FAIL: repo 모드 작업 문서 폴더"; exit 1; }
+          n=$(bash "$H/install.sh" --project | grep -c '추가\|만듦' || true); [ "$n" = 0 ] || { echo "FAIL: 다시 실행했는데 바뀐 것이 $n 개"; exit 1; }
+          cd "$R/l" && git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m i
+          git remote add origin https://github.com/team/app.git
+          bash "$H/install.sh" --project --local
+          [ -z "$(git status --short)" ] || { echo "FAIL: --local이 repo에 파일을 만듦"; git status --short; exit 1; }
+          b=$(bash "$H/core/scripts/work-docs.sh" | tr -d '\r'); [ -d "$b/intent" ] || { echo "FAIL: --local 작업 문서 폴더: $b"; exit 1; }
+          git remote set-url origin git@github.com:team/app.git
+          [ "$(bash "$H/core/scripts/work-docs.sh" | tr -d '\r')" = "$b" ] || { echo "FAIL: SSH origin이 다른 폴더"; exit 1; }
+          grep -qx '.claude/worktrees/' .git/info/exclude || { echo "FAIL: info/exclude"; exit 1; }
+          echo "OK repo apply"
 
       - name: git 훅 (한글 plan, 하네스 pre-commit)
         run: |
@@ -167,7 +206,7 @@ jobs:
                 {"type":"command","if":"Edit(**/SKILL.md)","command":("echo edit >> \"" + $m + "/skill-if.txt\"")},
                 {"type":"command","if":"Write(**/SKILL.md)","command":("echo write >> \"" + $m + "/skill-if.txt\"")}]}]
           ' "$HOME/.claude/settings.json" > s.tmp && mv s.tmp "$HOME/.claude/settings.json"
-          printf '2026-01-01\n' > "$HOME/agent-harness/.last-audit"; rm -f "$HOME/agent-harness/.audit-notified"
+          printf '2026-01-01\nclaude-old-model\n' > "$HOME/agent-harness/.state/last-audit"; rm -f "$HOME/agent-harness/.state/audit-notified"
           echo "M=$M" >> "$GITHUB_ENV"
 
       - name: Claude Code 실행 (SessionStart, PostToolUse if, Bash)
@@ -176,7 +215,7 @@ jobs:
           up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
           R="$(up "$RUNNER_TEMP")/cr"; mkdir -p "$R" && cd "$R"
           git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init
-          git checkout -qb worktree-feat/x && mkdir -p intent && echo '# 훅 확인용 intent' > intent/feat-x.md && git add . && git commit -qm intent
+          git checkout -qb worktree-feat/x && mkdir -p intent && : > .sstack && echo '# 훅 확인용 intent' > intent/feat-x.md && git add . && git commit -qm intent
           claude -p "Do exactly these steps and nothing else.
           1. Use the Write tool to create skills/demo/SKILL.md with this content:
           ---
@@ -196,7 +235,7 @@ jobs:
           chk() { if eval "$2"; then echo "OK   $1"; else echo "FAIL $1"; fail=1; fi; }
           chk "SessionStart 훅이 실행됨" '[ -s "$M/sessionstart.jsonl" ]'
           chk "SessionStart 입력에 source=startup이 있음" 'jq -r ".source // empty" "$M/sessionstart.jsonl" 2>/dev/null | grep -qx startup'
-          chk "하네스 session-start.sh(startup)가 점검 기록을 남김" '[ -f "$HOME/agent-harness/.audit-notified" ]'
+          chk "하네스 session-start.sh(startup)가 점검 기록을 남김" '[ -f "$HOME/agent-harness/.state/audit-notified" ]'
           chk "PostToolUse 훅이 3번 이상 실행됨" '[ "$(grep -c . "$M/posttool-all.jsonl" 2>/dev/null || echo 0)" -ge 3 ]'
           chk "if Write(**/SKILL.md)가 SKILL.md에서 맞음" 'grep -qx write "$M/skill-if.txt"'
           chk "if Edit(**/SKILL.md)가 SKILL.md에서 맞음" 'grep -qx edit "$M/skill-if.txt"'
