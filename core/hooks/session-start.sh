@@ -2,7 +2,7 @@
 # core/hooks/session-start.sh — SessionStart (Claude Code matcher: startup|compact, Codex: compact)
 # compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 알린다(다시 알리는 간격 1일 → 2일 → 7일)
 input=$(cat)
-field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
+field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null | tr -d '\r'; }   # Windows jq.exe는 줄바꿈을 CRLF로 낼 수 있다
 src=$(field .source); cwd=$(field .cwd); [ -n "$cwd" ] || cwd=$PWD
 
 if [ "$src" = compact ]; then
@@ -31,9 +31,11 @@ if [ "$src" = startup ]; then
   dsec() { date -d "$1" +%s 2>/dev/null || date -j -f %F "$1" +%s 2>/dev/null; }
   last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""; mkey=""
   if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; mkey=$model; fi
-  ts=$(dsec "$last") && now=$(dsec "$today") || exit 0
-  days=$(( (now - ts) / 86400 ))
-  [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
+  now=$(dsec "$today") || exit 0
+  if ts=$(dsec "$last"); then
+    days=$(( (now - ts) / 86400 ))
+    [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
+  else due="${due:+$due, }.last-audit 첫 줄의 날짜를 읽지 못했다"; fi
   [ -n "$due" ] || exit 0
   # 다시 알리는 간격을 늘린다: 첫 알림 뒤 1일, 두 번째 뒤 2일, 세 번째부터 7일(gstack 업그레이드 안내와 같은 간격).
   # .last-audit 내용이나 처음 보는 모델이 바뀌면 처음부터 다시 센다.

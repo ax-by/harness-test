@@ -48,8 +48,8 @@
 │  └─ codex/config.toml                → ~/.codex/config.toml    (승인 정책, [hooks]에 session-start.sh 등록)
 ├─ install.sh                          (install.sh --host claude|codex|agy)
 ├─ .githooks/pre-commit                (커밋되는 SKILL.md를 check-skill.py로 검사)
-├─ .github/workflows/skill-eval.yml    (PR·정기 실행 때 바뀐 skill eval, 결과 보고만)
-├─ .github/workflows/windows-smoke.yml (Windows runner의 Git Bash에서 install.sh·훅 스크립트 실행 확인)
+├─ .github/workflows/skill-eval.yml    (skill eval: PR은 바뀐 skill, 매주는 모든 skill, 결과 보고만)
+├─ .github/workflows/os-smoke.yml      (Windows(Git Bash)·macOS에서 install.sh·훅·git 훅 확인, 수동 실행 때 Claude Code 실제 실행)
 ├─ harness-evals/                      (하네스 평가 케이스: 끝난 작업 3~5개)
 ├─ HARNESS_CHANGELOG.md                (하네스를 써 본 뒤의 수정 기록, 4-3)
 ├─ .gitattributes                      (*.sh, core/git-hooks/*, .githooks/*, .last-audit 는 LF 줄바꿈 고정)
@@ -91,14 +91,15 @@
 - **복사하는 것:** `settings.json`, `config.toml`, 각 repo의 `.githooks/commit-msg`. Claude Code는 `/config`, `/model`로 바꾼 값을 설정 파일에 직접 쓴다. (D4) symlink로 두면 개인 설정 변경이 하네스 저장소에 섞이므로, 저장소에는 기준본을 두고 바꿀 때 기준본을 고친 뒤 다시 복사한다. 다시 복사하기 전에 `diff`로 Claude Code가 써 둔 값을 확인한다.
 - **어디에 반영할지:** 어느 프로젝트에서나 쓸 개선은 하네스 저장소에, 그 프로젝트에서만 맞는 내용(테스트 명령, repo의 deny 규칙)은 프로젝트 저장소에 커밋한다.
 - **plugin으로 만들지 않는다.** 공식 문서는 여러 repo에 같은 설정이 필요하면 plugin을 권한다(D5). 하지만 개인 범위(`~/.claude/skills`, `~/.claude/rules`, `~/.claude/settings.json`)에 두면 plugin 없이도 모든 repo에 적용되고(D6), 혼자 쓰는 이 구성은 개인 범위와 symlink로 충분하다. 또 plugin manifest에는 권한·샌드박스·`env`·`autoCompactWindow`·`worktree` 같은 사용자 설정을 담는 필드가 없어, 이 설정들은 plugin으로 배포할 수 없다. (D25)
-- **지원 OS:** macOS, Linux, Windows(WSL2 포함). Windows는 native를 기준으로 한다(사용자 결정 2026-12-01). native Windows에는 샌드박스와 `/ship` watch가 없으므로, Windows에서는 deny 규칙과 auto 모드로 막고 `/ship`은 PR 열기와 리뷰까지만 쓴다. (D12, D16)
+- **지원 OS:** macOS, Linux, Windows(WSL2 포함). macOS와 Windows를 모두 쓰고, Windows는 native(Git Bash)를 기준으로 한다(사용자 결정 2026-12-01). native Windows에는 샌드박스와 `/ship` watch가 없으므로, Windows에서는 deny 규칙과 auto 모드로 막고 `/ship`은 PR 열기와 리뷰까지만 쓴다. (D12, D16)
   - 훅 스크립트는 bash로 쓰고 입력 JSON을 `jq`로 읽는다. 모든 OS에 `git`과 `jq`가 필요하다. Git for Windows에는 `jq`가 들어 있지 않아 따로 설치한다(`winget install jqlang.jq` 등). (G6) skill 검사와 skill-creator 평가에는 Python과 PyYAML이 필요하다. Windows의 공식 권장 Python 명령은 `python`이고 `python3`는 권장하지 않으므로, `install.sh`와 pre-commit은 `python3`, `python` 순서로 `import yaml`이 실제로 되는 명령을 고른다. (G4)
   - 훅은 `args` 없는 shell form으로 `bash "$HOME/.claude/hooks/session-start.sh"`처럼 등록한다. shell form만 `$HOME` 같은 변수를 펼치고, Windows에서는 Git Bash가 실행한다(없으면 PowerShell). `bash`로 부르면 실행 권한 문제도 피한다. (D7)
   - 그래서 Windows에는 Git for Windows를 설치하고 같은 bash 스크립트를 쓴다. git 훅도 Git for Windows가 실행한다.
   - 샌드박스는 macOS, Linux, WSL2에서만 동작한다. Linux와 WSL2에는 `bubblewrap`과 `socat`이 필요하다. (D12)
   - 훅 스크립트와 git 훅은 LF 줄바꿈으로 고정하고(`.gitattributes`에 `*.sh text eol=lf` 등) 실행 권한을 준다(`chmod +x`, 저장소에는 `git update-index --chmod=+x`). Windows에서 CRLF로 바뀌면 bash 스크립트가 오류로 끝나고, `PreCompact` 훅이 종료 코드 2로 끝나면 compaction이 막힌다. 실행 권한이 없는 git 훅은 실행되지 않는다. (D7)
   - Windows에서 Git Bash의 `ln -s`는 링크 대신 복사를 만든다. `install.sh`는 Windows에서 `cmd`의 `mklink /d <링크> <대상 폴더>`(파일은 `/d` 없이)를 부른다. 관리자 권한, "Create symbolic links" 권한, 개발자 모드 중 하나가 필요하다. (G2, D2) 개발자 모드는 설정 > 시스템 > 고급 > For developers에서 켜고, 켤 때 관리자 권한이 필요하다. (G7) `install.sh`는 아무것도 건드리기 전에 임시 폴더에서 `mklink`를 한 번 시도해, 권한이 없으면 기존 파일을 옮기기 전에 멈춘다. Git Bash는 `/d`처럼 경로로 보이는 인자를 Windows 경로로 바꿀 수 있으므로 `MSYS2_ARG_CONV_EXCL='*'`로 변환을 끄고 부른다. (G5)
-  - Windows 동작은 `.github/workflows/windows-smoke.yml`이 GitHub Actions Windows runner에서 확인한다. 그 runner에서 `shell: bash`는 Git for Windows의 bash다. (G3) Claude Code 자체가 훅을 부르는 방식과 개발자 모드가 꺼진 컴퓨터의 symlink 권한은 이 워크플로로 확인하지 못한다.
+  - Windows·macOS 동작은 `.github/workflows/os-smoke.yml`이 GitHub Actions runner에서 확인한다. Windows runner에서 `shell: bash`는 Git for Windows의 bash다. (G3) push할 때마다 스크립트를 Claude Code 없이 직접 실행하고, 수동 실행 때는 `CLAUDE_CODE_OAUTH_TOKEN`으로 Claude Code를 실제로 실행해 훅 호출·`if` 조건·compaction 훅을 확인한다. (D9) 개발자 모드가 꺼진 컴퓨터의 symlink 권한과 대화형 세션에서만 나오는 것(plan 승인 메뉴)은 확인하지 못한다.
+  - Windows의 `jq.exe`는 출력 줄바꿈을 CRLF로 낼 수 있어 훅이 jq 결과에서 `\r`을 지운다. (G6) Windows Python은 파이프를 시스템 코드 페이지로 다루므로 `check-skill.py`는 표준 입출력을 UTF-8로 맞춘다. (G4)
   - 훅 스크립트는 프로세스를 적게 띄운다. Git Bash에서는 프로세스 생성이 느려, 훅 한 번에 프로세스를 약 130개 띄우던 공개 저장소의 훅이 7~12초 걸려 그 저장소가 둔 10초 timeout을 넘긴 일이 있었다. 공식 command 훅 기본 timeout은 600초다. (R5, D7)
 
 ---
@@ -215,7 +216,7 @@
   - Codex의 `PreCompact`는 stdout을 쓰지 않으므로 요약 지시 훅은 Codex에서 효과가 없다. (O6) Windows에서는 `commandWindows`로 실행 명령을 따로 적을 수 있다.
 - **훅 스크립트는 입력 JSON의 `cwd`에서 git을 실행한다.** 훅의 실행 위치는 worktree를 따라가지 않고, 입력 JSON의 `cwd`만 Claude가 작업 중인 폴더를 따라간다. (D15)
 - **훅 `if` 조건:** `if`는 권한 규칙 문법으로 쓰고 규칙 하나만 담는다. Edit과 Write를 모두 걸려면 핸들러를 둘로 나눈다. `if`가 맞지 않으면 스크립트를 띄우지 않아 프로세스 생성 비용을 피한다. 경로는 `**/SKILL.md`로 써서 Claude Code를 연 폴더 아래 어느 깊이의 SKILL.md든 잡는다. Claude Code CHANGELOG는 2.1.176에서 Read·Edit·Write 경로의 훅 `if`를 고쳤고, 2.1.214에서 깊이와 상관없이 맞추려면 `**/dir/**` 형태로 쓰라고 한다. 파일시스템 절대 경로(`//`) 형태는 훅 문서에 예시가 없어 쓰지 않는다. 그 폴더 밖에서 고친 SKILL.md는 하네스 저장소 `pre-commit`이 커밋 때 검사한다. (D7, D14, D11, R8)
-- **`.last-audit`은 CR을 지우고 읽는다.** Windows 편집기가 CRLF로 저장하면 모델 이름 비교가 맞지 않아 알림이 매일 뜬다. `.gitattributes`로도 LF를 고정한다.
+- **`.last-audit`은 CR을 지우고 읽는다.** Windows 편집기가 CRLF로 저장하면 모델 이름 비교가 맞지 않아 점검을 기록해도 알림이 계속 뜬다. `.gitattributes`로도 LF를 고정한다.
 - **오래 걸리는 테스트를 매번 강제하지 않는다.**
   - 과도한 필수 검증이 비용 증가의 가장 큰 원인이었다. (B3)
   - "마무리 전 lint 실행" 한 줄은 성공률은 그대로인데 시간을 88초에서 156초로 늘렸다. (P4)
@@ -263,7 +264,7 @@
 # core/hooks/session-start.sh — SessionStart (Claude Code matcher: startup|compact, Codex: compact)
 # compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 알린다(다시 알리는 간격 1일 → 2일 → 7일)
 input=$(cat)
-field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
+field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null | tr -d '\r'; }   # Windows jq.exe는 줄바꿈을 CRLF로 낼 수 있다
 src=$(field .source); cwd=$(field .cwd); [ -n "$cwd" ] || cwd=$PWD
 
 if [ "$src" = compact ]; then
@@ -292,9 +293,11 @@ if [ "$src" = startup ]; then
   dsec() { date -d "$1" +%s 2>/dev/null || date -j -f %F "$1" +%s 2>/dev/null; }
   last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""; mkey=""
   if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; mkey=$model; fi
-  ts=$(dsec "$last") && now=$(dsec "$today") || exit 0
-  days=$(( (now - ts) / 86400 ))
-  [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
+  now=$(dsec "$today") || exit 0
+  if ts=$(dsec "$last"); then
+    days=$(( (now - ts) / 86400 ))
+    [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
+  else due="${due:+$due, }.last-audit 첫 줄의 날짜를 읽지 못했다"; fi
   [ -n "$due" ] || exit 0
   # 다시 알리는 간격을 늘린다: 첫 알림 뒤 1일, 두 번째 뒤 2일, 세 번째부터 7일(gstack 업그레이드 안내와 같은 간격).
   # .last-audit 내용이나 처음 보는 모델이 바뀌면 처음부터 다시 센다.
@@ -312,7 +315,7 @@ exit 0
 ```bash
 #!/usr/bin/env bash
 # core/hooks/pre-compact.sh — PreCompact (Claude Code). stdout이 compaction 요약의 지시가 된다
-input=$(cat); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null); [ -n "$cwd" ] || cwd=$PWD
+input=$(cat); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null | tr -d '\r'); [ -n "$cwd" ] || cwd=$PWD
 echo "요약에는 다음이 들어간다: 사용자 의도와 핵심 요구(원문 인용), 사용자가 교정한 내용과 금지 사항(원문 그대로), 결정한 것과 이유, 완료한 작업과 정확한 파일 경로·명령·값, 미해결 버그와 실패한 접근·에러 원문, 진행 중이던 작업의 정확한 상태와 다음 단계. 반복된 도구 출력과 원본 로그는 요약하지 않는다."
 root=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
 branch=$(git -C "$root" branch --show-current); [ -n "$branch" ] || exit 0

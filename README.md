@@ -22,8 +22,8 @@ hosts/                        도구별 연결층 (복사)
   codex/config.toml           승인 정책, SessionStart(compact) 훅
 install.sh                    install.sh --host claude|codex|agy [--yes]
 .githooks/pre-commit          커밋되는 SKILL.md 검사
-.github/workflows/skill-eval.yml     바뀐 skill eval (보고만, 기본 꺼짐)
-.github/workflows/windows-smoke.yml  Windows runner의 Git Bash에서 install.sh와 훅 스크립트 실행 확인
+.github/workflows/skill-eval.yml     skill eval (PR은 바뀐 skill, 매주는 모든 skill, 보고만, 기본 꺼짐)
+.github/workflows/os-smoke.yml       Windows(Git Bash)·macOS에서 install.sh·훅·git 훅 확인, 수동 실행 때 Claude Code 실제 실행 확인
 harness-evals/                하네스 평가 케이스와 기록
 HARNESS_CHANGELOG.md          하네스를 써 본 뒤의 수정 기록
 .last-audit                   하네스 점검 기록 (아래 설명)
@@ -113,10 +113,14 @@ bash core/scripts/run-skill-eval.sh core/skills/check-spec     # 여러 skill을
 - skill eval은 CI를 켜면 매주 월요일에 모든 skill을 자동으로 돌린다(`skill-eval.yml`). 한 번 돌 때 eval 케이스마다 skill이 있을 때와 없을 때 두 번씩 `claude -p`를 실행하므로 구독 사용량을 쓴다.
 - 적용: `retro` 제안 중 사용자가 고른 것만, `~/agent-harness`에서 연 세션에서 적용하고 `HARNESS_CHANGELOG.md`에 한 줄 남긴다. 점검 뒤 `.last-audit`을 갱신한다.
 
-## 첫 실행에서 확인할 것 (사용자 컴퓨터, Windows native)
-`.github/workflows/windows-smoke.yml`이 Windows runner에서 install.sh, 훅 스크립트, git 훅을 실행해 본다. push하면 자동으로 돌고, 결과는 GitHub의 Actions 탭에서 본다. 이 워크플로로 확인할 수 없는 것만 아래에 남긴다.
-- 개발자 모드가 꺼진 노트북에서 `mklink`가 되는지. 안 되면 개발자 모드를 켠다.
-- Claude Code에서 SKILL.md를 Edit과 Write로 한 번씩 고쳐 skill 검사 훅이 도는지(`if: "Edit(**/SKILL.md)"` 조건, Claude Code를 연 폴더 아래의 SKILL.md만 잡음).
+## 첫 실행에서 확인할 것 (Windows native, macOS)
+`.github/workflows/os-smoke.yml`이 GitHub Actions의 Windows(Git Bash)·macOS 가상 머신에서 확인한다.
+- **scripts job (push할 때마다):** `install.sh` 설치·재실행, 훅 스크립트(OS 경로 입력, 한글 intent, CRLF `.last-audit`, 다시 알리기 간격), `commit-msg`·`pre-commit`을 Claude Code 없이 직접 실행한다.
+- **claude job (수동 실행):** 저장소 시크릿 `CLAUDE_CODE_OAUTH_TOKEN`(로컬에서 `claude setup-token`)을 넣고, Actions 탭에서 "os smoke" → Run workflow → `with_claude`를 체크해 실행한다. Claude Code를 실제로 실행해 SessionStart·PostToolUse 훅 호출, `if: Edit/Write(**/SKILL.md)` 조건, 헤드리스 `/compact`의 compaction 훅, macOS 샌드박스 아래 실행을 확인하고, 실제 훅 입력 JSON을 artifact로 남긴다. 구독 사용량을 조금 쓴다.
+
+이 워크플로로 확인할 수 없는 것만 아래에 남긴다.
+- 개발자 모드가 꺼진 노트북에서 `mklink`가 되는지(GitHub runner는 관리자 권한이라 확인되지 않음). 안 되면 개발자 모드를 켠다.
+- 대화형 세션에서만 나오는 것: plan 승인 메뉴의 "Yes, clear context and …"
 - Codex를 쓸 경우 SessionStart 훅이 Windows에서 실행되는지. 안 되면 `config.toml`의 훅에 `command_windows`를 적는다.
 - Antigravity를 쓸 경우 Claude Code 전용 frontmatter 키(`context`, `background`, `disable-model-invocation`)를 무시하는지.
 

@@ -64,7 +64,7 @@ copy_config() {
   echo "  다름: $dst (- 지금 파일, + 하네스 기준본)"
   diff -u "$dst" "$src" | sed 's/^/    /'
   if [ -n "$yes" ]; then
-    backup "$dst"; cp "$src" "$dst"; echo "  덮어씀: $dst"
+    backup "$dst"; cp "$src" "$dst"; rm -f "$dst.harness-new"; echo "  덮어씀: $dst"
   else
     cp "$src" "$dst.harness-new"
     echo "  덮어쓰지 않았다. 지금 파일에서 지킬 값을 하네스 기준본에 옮긴 뒤 --yes로 다시 실행하거나, $dst.harness-new 를 보고 직접 합친다."

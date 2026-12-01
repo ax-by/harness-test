@@ -87,6 +87,11 @@ def report(paths):
 
 
 def main():
+    for stream in (sys.stdin, sys.stdout, sys.stderr):   # Windows는 파이프를 시스템 코드 페이지(cp949 등)로 다룬다
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     if sys.argv[1:] == ["--hook"]:
         try:
             data = json.load(sys.stdin)

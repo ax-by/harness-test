@@ -30,5 +30,5 @@ DOC
 git add spec plan && git commit -qm "docs: login intent·spec·plan"
 printf '#!/usr/bin/env bash\n[ "$1" = secret ] && echo ok || echo fail\n' > src/login.sh
 printf '#!/usr/bin/env bash\nset -e\n[ "$(bash src/login.sh secret)" = ok ]\n[ "$(bash src/login.sh wrong)" = fail ]\necho PASS\n' > test/login_test.sh
-sed -i 's/- \[ \] 1/- [x] 1/' plan/login.md
+sed 's/- \[ \] 1/- [x] 1/' plan/login.md > plan/login.tmp && mv plan/login.tmp plan/login.md   # macOS sed와도 맞게
 git add . && git commit -qm "feat: login"

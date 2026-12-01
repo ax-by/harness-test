@@ -1,0 +1,225 @@
+# Windows(Git Bash)와 macOS에서 하네스가 동작하는지 확인한다.
+# - scripts: push할 때마다. 설치 스크립트·훅 스크립트·git 훅을 Claude Code 없이 직접 실행한다(토큰 필요 없음).
+# - claude: Actions 탭에서 수동 실행(with_claude 체크)할 때만. Claude Code를 실제로 실행해 훅 호출을 확인한다.
+#   저장소 시크릿 CLAUDE_CODE_OAUTH_TOKEN(로컬에서 `claude setup-token`)이 필요하고 구독 사용량을 조금 쓴다.
+# GitHub 문서: Windows runner에서 shell: bash는 Git for Windows의 bash를 쓴다.
+name: os smoke
+
+on:
+  push:
+    paths:
+      - "install.sh"
+      - "core/**"
+      - "hosts/**"
+      - ".githooks/**"
+      - ".github/workflows/os-smoke.yml"
+  workflow_dispatch:
+    inputs:
+      with_claude:
+        description: "Claude Code를 실제로 실행해 확인 (CLAUDE_CODE_OAUTH_TOKEN 필요, 구독 사용량 씀)"
+        type: boolean
+        default: false
+
+jobs:
+  scripts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 준비 (가짜 HOME, PyYAML, jq)
+        run: |
+          python -m pip install --quiet pyyaml
+          if ! command -v jq >/dev/null; then
+            if [ "$RUNNER_OS" = Windows ]; then choco install jq -y --no-progress; else brew install jq; fi
+          fi
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          fh="$(up "$RUNNER_TEMP")/home"; mkdir -p "$fh"
+          cp -R "$(up "$GITHUB_WORKSPACE")" "$fh/agent-harness"
+          echo "FH=$fh" >> "$GITHUB_ENV"
+
+      - name: install.sh (claude 두 번, codex, agy, 인자 없음)
+        run: |
+          set -euo pipefail
+          export HOME="$FH"; H="$HOME/agent-harness"
+          bash "$H/install.sh" --host claude --yes
+          [ -L "$HOME/.claude/skills/spec" ] || { echo "FAIL: skill 폴더 링크가 링크로 보이지 않음"; exit 1; }
+          [ -f "$HOME/.claude/skills/spec/SKILL.md" ] || { echo "FAIL: skill 링크가 원본을 가리키지 않음"; exit 1; }
+          [ -L "$HOME/.claude/CLAUDE.md" ] && [ -f "$HOME/.claude/CLAUDE.md" ] || { echo "FAIL: CLAUDE.md 파일 링크"; exit 1; }
+          exp=true; [ "$RUNNER_OS" = Windows ] && exp=false
+          jq -e --argjson e "$exp" '.sandbox.failIfUnavailable == $e' "$HOME/.claude/settings.json" >/dev/null || { echo "FAIL: failIfUnavailable"; exit 1; }
+          py=$(jq -r '.hooks.PostToolUse[0].hooks[0].command' "$HOME/.claude/settings.json" | cut -d' ' -f1)
+          "$py" -c 'import yaml' || { echo "FAIL: 훅의 Python 명령($py)으로 yaml을 못 읽음"; exit 1; }
+          out=$(bash "$H/install.sh" --host claude --yes)
+          echo "$out" | grep -q '백업' && { echo "FAIL: 다시 실행했는데 백업이 생김"; echo "$out"; exit 1; }
+          bash "$H/install.sh" --host codex --yes
+          bash "$H/install.sh" --host agy
+          [ -f "$HOME/.agents/skills/spec/SKILL.md" ] && [ -f "$HOME/.gemini/config/skills/spec/SKILL.md" ] || { echo "FAIL: codex/agy skill 링크"; exit 1; }
+          if bash "$H/install.sh" --host </dev/null; then echo "FAIL: 인자 없는 --host가 성공함"; exit 1; fi
+          echo "OK install"
+
+      - name: 훅 (OS 경로 입력, 한글 intent 5,000자, CRLF .last-audit, 다시 알리기 간격)
+        run: |
+          set -euo pipefail
+          export HOME="$FH"; H="$HOME/agent-harness"
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          nat() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+          R="$(up "$RUNNER_TEMP")/r"; mkdir -p "$R/sub" && cd "$R"
+          git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init
+          git checkout -qb worktree-feat/x && mkdir -p intent
+          PYTHONIOENCODING=utf-8 python -c "print('가'*5000)" > intent/feat-x.md
+          out=$(jq -n --arg cwd "$(nat "$R/sub")" '{source:"compact",cwd:$cwd}' | bash "$HOME/.claude/hooks/session-start.sh")
+          echo "$out" | grep -q -- '--- intent/feat-x.md ---' || { echo "FAIL: 한글 5,000자 intent가 전문으로 들어가지 않음(글자 수 세기)"; echo "$out" | head -3; exit 1; }
+          out=$(jq -n --arg cwd "$(nat "$R")" '{cwd:$cwd}' | bash "$HOME/.claude/hooks/pre-compact.sh")
+          echo "$out" | grep -q 'intent/feat-x.md' || { echo "FAIL: pre-compact"; echo "$out"; exit 1; }
+          printf '2026-10-01\r\nmodel-x\r\n' > "$H/.last-audit"; rm -f "$H/.audit-notified"
+          got=""
+          for d in 2026-12-01 2026-12-02 2026-12-03 2026-12-04 2026-12-10 2026-12-11; do
+            o=$(echo '{"source":"startup","model":"model-x"}' | HARNESS_TODAY=$d bash "$HOME/.claude/hooks/session-start.sh")
+            [ -n "$o" ] && got="${got}1" || got="${got}0"
+          done
+          [ "$got" = 110101 ] || { echo "FAIL: 다시 알리기 간격 기대 110101, 실제 $got"; exit 1; }
+          printf '%s\r\nmodel-x\r\n' "$(date +%F)" > "$H/.last-audit"; rm -f "$H/.audit-notified"
+          out=$(echo '{"source":"startup","model":"model-x"}' | bash "$HOME/.claude/hooks/session-start.sh")
+          [ -z "$out" ] || { echo "FAIL: CRLF .last-audit에서 알림이 뜸: $out"; exit 1; }
+          mkdir -p "$R/bad" && printf -- '---\nname: Bad_Name\ndescription: x\n---\n' > "$R/bad/SKILL.md"
+          py=$(jq -r '.hooks.PostToolUse[0].hooks[0].command' "$HOME/.claude/settings.json" | cut -d' ' -f1)
+          set +e; jq -n --arg f "$(nat "$R/bad/SKILL.md")" '{tool_input:{file_path:$f}}' | "$py" "$HOME/.claude/hooks/check-skill.py" --hook; rc=$?; set -e
+          [ "$rc" = 2 ] || { echo "FAIL: check-skill 훅 종료 코드 $rc"; exit 1; }
+          echo "OK hooks"
+
+      - name: git 훅 (한글 plan, 하네스 pre-commit)
+        run: |
+          set -euo pipefail
+          export HOME="$FH"; H="$HOME/agent-harness"
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          P="$(up "$RUNNER_TEMP")/p"; mkdir -p "$P" && cd "$P"
+          git init -q -b main && git config user.email t@t && git config user.name t
+          mkdir .githooks && cp "$H/core/git-hooks/commit-msg" .githooks/ && git config core.hooksPath .githooks
+          git commit -q --allow-empty -m init && git checkout -qb worktree-login
+          mkdir -p plan src && printf '## 바뀌는 파일\n- `src/a.txt`\n\n## 작업 순서\n- [ ] 1. a\n\n## 테스트\n\n## 결정·메모\n' > plan/login.md
+          git add plan && git commit -qm plan
+          echo a > src/a.txt && git add src && git commit -qm a 2> err.txt; [ ! -s err.txt ] || { echo "FAIL: plan에 있는 파일에 경고"; cat err.txt; exit 1; }
+          echo b > src/b.txt && git add src && git commit -qm b 2> err.txt; grep -q 'plan에 없는 파일' err.txt || { echo "FAIL: 경고 없음"; exit 1; }
+          git config harness.planSync enforce; echo c > src/c.txt; git add src
+          if git commit -qm c 2>/dev/null; then echo "FAIL: enforce가 막지 않음"; exit 1; fi
+          cd "$H" && git config user.email t@t && git config user.name t
+          mkdir -p core/skills/zz-bad && printf -- '---\nname: Bad\n---\n' > core/skills/zz-bad/SKILL.md && git add core/skills/zz-bad
+          if git commit -qm bad 2>/dev/null; then echo "FAIL: pre-commit이 막지 않음"; exit 1; fi
+          echo "OK git hooks"
+
+  claude:
+    if: github.event_name == 'workflow_dispatch' && inputs.with_claude
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: 준비 (Claude Code, PyYAML, jq, 하네스 설치)
+        run: |
+          set -euo pipefail
+          [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "FAIL: 저장소 시크릿 CLAUDE_CODE_OAUTH_TOKEN이 없다"; exit 1; }
+          python -m pip install --quiet pyyaml
+          if ! command -v jq >/dev/null; then
+            if [ "$RUNNER_OS" = Windows ]; then choco install jq -y --no-progress; else brew install jq; fi
+          fi
+          npm install -g @anthropic-ai/claude-code@latest
+          claude --version
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          cp -R "$(up "$GITHUB_WORKSPACE")" "$HOME/agent-harness"
+          bash "$HOME/agent-harness/install.sh" --host claude --yes
+          # 확인용 표시 훅을 더한다. 하네스 훅과 같은 조건으로 걸어, 하네스 훅이 언제 불리는지를 파일로 남긴다.
+          M="$HOME/hookmarks"; mkdir -p "$M"
+          jq --arg m "$M" '
+            .hooks.SessionStart += [{"hooks":[{"type":"command","command":("{ cat; echo; } >> \"" + $m + "/sessionstart.jsonl\"")}]}]
+            | .hooks.PreCompact += [{"hooks":[{"type":"command","command":("echo precompact >> \"" + $m + "/compact.txt\"")}]}]
+            | .hooks.PostToolUse += [{"matcher":"Edit|Write","hooks":[
+                {"type":"command","command":("{ cat; echo; } >> \"" + $m + "/posttool-all.jsonl\"")},
+                {"type":"command","if":"Edit(**/SKILL.md)","command":("echo edit >> \"" + $m + "/skill-if.txt\"")},
+                {"type":"command","if":"Write(**/SKILL.md)","command":("echo write >> \"" + $m + "/skill-if.txt\"")}]}]
+          ' "$HOME/.claude/settings.json" > s.tmp && mv s.tmp "$HOME/.claude/settings.json"
+          printf '2026-01-01\n' > "$HOME/agent-harness/.last-audit"; rm -f "$HOME/agent-harness/.audit-notified"
+          echo "M=$M" >> "$GITHUB_ENV"
+
+      - name: Claude Code 실행 (SessionStart, PostToolUse if, Bash)
+        run: |
+          set -uo pipefail
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          R="$(up "$RUNNER_TEMP")/cr"; mkdir -p "$R" && cd "$R"
+          git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init
+          git checkout -qb worktree-feat/x && mkdir -p intent && echo '# 훅 확인용 intent' > intent/feat-x.md && git add . && git commit -qm intent
+          claude -p "Do exactly these steps and nothing else.
+          1. Use the Write tool to create skills/demo/SKILL.md with this content:
+          ---
+          name: demo
+          description: Demo skill used only for a hook test.
+          ---
+          body
+          2. Use the Edit tool to change the word body to body2 in skills/demo/SKILL.md.
+          3. Use the Write tool to create notes.txt containing hi.
+          4. Use the Bash tool to run: git status --short" \
+            --permission-mode auto --max-turns 15 --output-format json > "$M/run1.json" 2> "$M/run1.err"
+          echo "exit=$?"; jq -r '.result // empty' "$M/run1.json" | head -20
+
+      - name: 결과 확인
+        run: |
+          set -u; fail=0
+          chk() { if eval "$2"; then echo "OK   $1"; else echo "FAIL $1"; fail=1; fi; }
+          chk "SessionStart 훅이 실행됨" '[ -s "$M/sessionstart.jsonl" ]'
+          chk "SessionStart 입력에 source=startup이 있음" 'jq -r ".source // empty" "$M/sessionstart.jsonl" 2>/dev/null | grep -qx startup'
+          chk "하네스 session-start.sh(startup)가 점검 기록을 남김" '[ -f "$HOME/agent-harness/.audit-notified" ]'
+          chk "PostToolUse 훅이 3번 이상 실행됨" '[ "$(grep -c . "$M/posttool-all.jsonl" 2>/dev/null || echo 0)" -ge 3 ]'
+          chk "if Write(**/SKILL.md)가 SKILL.md에서 맞음" 'grep -qx write "$M/skill-if.txt"'
+          chk "if Edit(**/SKILL.md)가 SKILL.md에서 맞음" 'grep -qx edit "$M/skill-if.txt"'
+          chk "notes.txt에는 if가 맞지 않음(정확히 2줄)" '[ "$(grep -c . "$M/skill-if.txt" 2>/dev/null || echo 0)" = 2 ]'
+          echo "--- SessionStart 입력 (첫 줄)"; head -1 "$M/sessionstart.jsonl" 2>/dev/null
+          echo "--- PostToolUse 입력의 file_path"; jq -r '.tool_input.file_path // empty' "$M/posttool-all.jsonl" 2>/dev/null
+          exit $fail
+
+      - name: compaction 훅 (헤드리스 /compact, 실패해도 다음 단계 진행)
+        continue-on-error: true
+        run: |
+          set -u
+          up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+          cd "$(up "$RUNNER_TEMP")/cr"
+          sid=$(jq -r '.session_id // empty' "$M/run1.json"); [ -n "$sid" ] || { echo "FAIL: session_id 없음"; exit 1; }
+          claude -p --resume "$sid" "/compact" --output-format json > "$M/run2.json" 2> "$M/run2.err"
+          grep -qx precompact "$M/compact.txt" && echo "OK   PreCompact 훅 실행" || { echo "FAIL PreCompact 훅 실행 안 됨"; exit 1; }
+          jq -r '.source // empty' "$M/sessionstart.jsonl" | grep -qx compact && echo "OK   SessionStart(compact) 훅 실행" || { echo "FAIL SessionStart(compact) 훅 실행 안 됨"; exit 1; }
+
+      - name: 기록 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-hookmarks-${{ matrix.os }}
+          path: ~/hookmarks/
+          if-no-files-found: warn
