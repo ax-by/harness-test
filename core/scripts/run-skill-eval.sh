@@ -2,6 +2,7 @@
 # core/scripts/run-skill-eval.sh <skill 폴더>... — skill eval을 헤드리스로 실행하고 결과를 남긴다(판정은 사람이 한다).
 # 케이스마다 임시 git 저장소를 만들고(main 브랜치, 첫 커밋), evals/scaffold/<id>.sh가 있으면 실행해 브랜치·파일·커밋을 준비한 뒤
 # 그 폴더에서 claude -p를 skill이 있을 때(with)와 없을 때(without) 한 번씩 실행한다.
+# Windows Git Bash는 /로 시작하는 인자("/handoff")를 경로로 바꾸므로 claude -p 호출에서 변환을 끈다.
 # 결과: eval-results/<skill>/<id>/<with|without>/ (result.json, final.txt, git-state.txt) 와 eval-results/<skill>/summary.md
 # 주의: 로컬에서 돌리면 ~/.claude/skills 에 설치된 skill도 로드되므로 without 비교는 깨끗한 환경(CI)에서만 의미가 있다.
 set -u
@@ -33,7 +34,7 @@ for skill_dir in "$@"; do
         rm -rf "$tmp/.claude/skills/$name/evals"
         echo ".claude/" >> "$tmp/.git/info/exclude"                     # skill 복사본이 git 변경으로 잡히지 않게
       fi
-      ( cd "$tmp" && claude -p "$prompt" --permission-mode auto --max-turns "$turns" --output-format json ) \
+      ( cd "$tmp" && MSYS2_ARG_CONV_EXCL='*' claude -p "$prompt" --permission-mode auto --max-turns "$turns" --output-format json ) \
         > "$dir/result.json" 2> "$dir/stderr.txt"
       jq -r '.result // empty' "$dir/result.json" > "$dir/final.txt" 2>/dev/null
       { git -C "$tmp" branch --show-current; git -C "$tmp" log --oneline -5; git -C "$tmp" status --short; } > "$dir/git-state.txt" 2>&1

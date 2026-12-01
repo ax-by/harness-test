@@ -212,7 +212,8 @@ jobs:
           up() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
           cd "$(up "$RUNNER_TEMP")/cr"
           sid=$(jq -r '.session_id // empty' "$M/run1.json"); [ -n "$sid" ] || { echo "FAIL: session_id 없음"; exit 1; }
-          claude -p --resume "$sid" "/compact" --output-format json > "$M/run2.json" 2> "$M/run2.err"
+          # Git Bash는 /로 시작하는 인자를 Windows 경로로 바꾼다("/compact" → "C:/Program Files/Git/compact"). 이 호출만 변환을 끈다.
+          MSYS2_ARG_CONV_EXCL='*' claude -p --resume "$sid" "/compact" --output-format json > "$M/run2.json" 2> "$M/run2.err"
           echo "exit=$?"
           show() { echo "--- run2.err"; head -c 2000 "$M/run2.err"; echo; echo "--- run2.json"; head -c 2000 "$M/run2.json"; echo; }
           grep -qx precompact "$M/compact.txt" 2>/dev/null && echo "OK   PreCompact 훅 실행" || { echo "FAIL PreCompact 훅 실행 안 됨"; show; exit 1; }
