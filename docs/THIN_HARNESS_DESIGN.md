@@ -296,7 +296,7 @@ if [ "$src" = startup ]; then
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
   [ -n "$due" ] || exit 0
   echo "$today" > "$stamp"
-  jq -n --arg m "하네스 점검 시점: $due. ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1의 점검 절차를 검토한다." '{systemMessage: $m}'
+  jq -n --arg m "하네스 점검 시점: $due. /doctor prompt-audit, /skill-doctor를 실행하고 skill eval을 다시 돌린 뒤 ~/agent-harness/.last-audit에 오늘 날짜와 모델을 적는다(절차: ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1)." '{systemMessage: $m}'
 fi
 exit 0
 ```
@@ -462,6 +462,7 @@ exit 1
 - **모델 변경·정기 점검 알림:** `SessionStart`(`startup`) 훅이 지금 모델 식별자와 `~/agent-harness/.last-audit`을 비교한다. 지금 모델로 점검한 기록이 없거나 마지막 점검 뒤 30일이 지났으면 알린다. 같은 날에는 한 번만 알리고, 알린 날짜는 `~/agent-harness/.audit-notified`에 적는다.
   - `.last-audit` 형식: 첫 줄에 점검 날짜(`2026-12-01`), 그다음 줄부터 점검한 모델 식별자(`claude-opus-5-5`)를 한 줄씩 적는다. 점검만 하고 고친 것이 없어도 갱신한다.
   - 사용자에게 보이게 하려면 `systemMessage`로 출력한다. Claude Code는 `systemMessage`를 Claude가 아니라 사용자에게 보여 준다. (R5)
+  - **안내로 둔다(사용자 결정 2026-12-01).** 시작할 때 저장한 상태와 지금 값을 비교해 다를 때만 보여 주고, 반복을 막는 기록을 두는 방식은 공개 하네스(oh-my-claudecode `SessionStart` `systemMessage` 업데이트 안내), Codex(모델 이전 안내와 `notice.model_migrations` 기록), Claude Code(startup notice)가 공통으로 쓴다. 사람에게 되묻는 방식(gstack의 AskUserQuestion, Codex 시작 화면)은 skill·지침·기록 파일이 더 필요해 넣지 않는다. 안내 문구는 할 일(`/doctor prompt-audit`, `/skill-doctor`, eval 재실행, `.last-audit` 갱신)을 직접 적는다.
   - 모델 정보는 `SessionStart` 훅만 받을 수 있지만 항상 들어오지는 않는다. (D7) 그래서 날짜 기준 점검을 함께 둔다.
 - **commit-msg 훅 모드 정하기:** 한 달 점검 때 `plan-sync.log`를 본다. 잘못 잡은 경우가 많으면 스크립트의 목록 읽기나 제외 규칙을 고친다. 잘못 잡은 경우가 적은데 경고가 계속 무시됐다면 그 repo만 `enforce`로 올린다. (A1)
 - **넣지 않는 것:** 대시보드, 매 세션 자동 학습 훅. 가벼운 공개 저장소들은 개선 루프를 손으로 부르는 skill로 돌린다. (R8, R10)

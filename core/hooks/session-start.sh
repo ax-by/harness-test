@@ -35,6 +35,6 @@ if [ "$src" = startup ]; then
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
   [ -n "$due" ] || exit 0
   echo "$today" > "$stamp"
-  jq -n --arg m "하네스 점검 시점: $due. ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1의 점검 절차를 검토한다." '{systemMessage: $m}'
+  jq -n --arg m "하네스 점검 시점: $due. /doctor prompt-audit, /skill-doctor를 실행하고 skill eval을 다시 돌린 뒤 ~/agent-harness/.last-audit에 오늘 날짜와 모델을 적는다(절차: ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1)." '{systemMessage: $m}'
 fi
 exit 0
