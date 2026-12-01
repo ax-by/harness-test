@@ -462,6 +462,8 @@ exit 1
 - **모델 변경·정기 점검 알림:** `SessionStart`(`startup`) 훅이 지금 모델 식별자와 `~/agent-harness/.last-audit`을 비교한다. 지금 모델로 점검한 기록이 없거나 마지막 점검 뒤 30일이 지났으면 알린다. 같은 날에는 한 번만 알리고, 알린 날짜는 `~/agent-harness/.audit-notified`에 적는다.
   - `.last-audit` 형식: 첫 줄에 점검 날짜(`2026-12-01`), 그다음 줄부터 점검한 모델 식별자(`claude-opus-5-5`)를 한 줄씩 적는다. 점검만 하고 고친 것이 없어도 갱신한다.
   - 사용자에게 보이게 하려면 `systemMessage`로 출력한다. Claude Code는 `systemMessage`를 Claude가 아니라 사용자에게 보여 준다. (R5)
+  - **점검 용도와 30일의 근거:** 지침·skill이 낡았는지 정기적으로 점검하라는 권고와, 낡음을 찾아 사람에게 보고하고 수정은 사람이 하는 장치는 공식 문서(D2 "periodically", D3 `/skill-doctor`), 공식 플러그인(R8 champion-kit: 매달 1일 CLAUDE.md·skill의 낡은 줄 보고), 공개 저장소(R9 ECC `config-gc`: 약 30일마다 점검), 블로그(G8 Addy Osmani: 2주~한 달마다 `/doctor`)에 공통이다. 사람이 손으로 하는 점검 주기로 30일보다 나은 수치를 제시한 자료는 없다. 같은 형태(경과일·모델 변경 기준으로 시작 때 점검 시점을 알리는 훅)의 사례는 찾지 못했다.
+  - **하루 한 번 다시 알리기: 근거 없음.** 인접 사례는 상태가 바뀔 때까지 한 번만 알리거나(Claude Code 시작 경고), 간격을 늘려 가며 다시 묻는다(gstack 업그레이드: 24시간 → 48시간 → 1주). 둘 다 업데이트·설정 안내용이다.
   - **안내로 둔다(사용자 결정 2026-12-01).** 시작할 때 저장한 상태와 지금 값을 비교해 다를 때만 보여 주고, 반복을 막는 기록을 두는 방식은 공개 하네스(oh-my-claudecode `SessionStart` `systemMessage` 업데이트 안내), Codex(모델 이전 안내와 `notice.model_migrations` 기록), Claude Code(startup notice)가 공통으로 쓴다. 사람에게 되묻는 방식(gstack의 AskUserQuestion, Codex 시작 화면)은 skill·지침·기록 파일이 더 필요해 넣지 않는다. 안내 문구는 할 일(`/doctor prompt-audit`, `/skill-doctor`, eval 재실행, `.last-audit` 갱신)을 직접 적는다.
   - 모델 정보는 `SessionStart` 훅만 받을 수 있지만 항상 들어오지는 않는다. (D7) 그래서 날짜 기준 점검을 함께 둔다.
 - **commit-msg 훅 모드 정하기:** 한 달 점검 때 `plan-sync.log`를 본다. 잘못 잡은 경우가 많으면 스크립트의 목록 읽기나 제외 규칙을 고친다. 잘못 잡은 경우가 적은데 경고가 계속 무시됐다면 그 repo만 `enforce`로 올린다. (A1)
@@ -638,6 +640,7 @@ exit 1
 | G5 | MSYS2: Filesystem paths (인자 경로 변환과 `MSYS2_ARG_CONV_EXCL`) — https://www.msys2.org/docs/filesystem-paths/ |
 | G6 | jq 공식 다운로드(Windows: winget·scoop·choco·바이너리), Git for Windows 번들 요청 거절 이슈 #2124·#3374 — https://jqlang.org/download/ |
 | G7 | Microsoft Learn: Enable Developer Mode, CreateSymbolicLinkW(`SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE`) — https://learn.microsoft.com/en-us/windows/advanced-settings/developer-mode |
+| G8 | Addy Osmani, Audit your Agent files (2026-08-27) — https://addyosmani.com/blog/audit-your-agent-files/ |
 
 ### 빅테크 저자 논문 (`bigtech-papers/`)
 | 코드 | 논문 |
@@ -702,8 +705,8 @@ exit 1
 | R5 | OthmanAdi/planning-with-files (`systemMessage` 표시, 포인터 파일 문제 #240, Git Bash 훅 지연 v3.17.0, `tests/test_skill_frontmatter_valid.py`, `skill-review.yml`) |
 | R6 | Fission-AI/OpenSpec (계획·구현 일치 확인은 권고, 항목 체크, 브랜치와 change 폴더 이름, archive) |
 | R7 | openai/codex |
-| R8 | anthropics/claude-plugins-official (skill-creator `quick_validate.py`·`package_skill.py`, `validate-frontmatter.ts`), anthropics/claude-code |
-| R9 | affaan-m/ECC (경고 사항, `validate-skills.js`, `taste-skills.yml`) |
+| R8 | anthropics/claude-plugins-official (skill-creator `quick_validate.py`·`package_skill.py`, `validate-frontmatter.ts`), anthropics/claude-code, champion-kit `routines` (매달 stale guidance check) |
+| R9 | affaan-m/ECC (경고 사항, `validate-skills.js`, `taste-skills.yml`), `config-gc` (약 30일 주기 설정 점검) |
 | R10 | garrytan/gstack (`--host` 설치, `/codex`, `evals.yml`·`evals-periodic.yml`, "Earn Its Place"), mattpocock/skills (`/retro`, `check-frontmatter.mjs`, 수동 표시를 한 폴더에) |
 | R11 | Yeachan-Heo/oh-my-claudecode (경고 사항, `sdd` 브랜치 기반 spec 폴더, `ask`, `team` worktree merge) |
 | R12 | obra/superpowers (결정 ledger, `subagent-driven-development`, `writing-plans` 항목 크기, `executing-plans` 체크, `using-git-worktrees`) |
