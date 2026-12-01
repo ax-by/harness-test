@@ -39,7 +39,7 @@ HARNESS_CHANGELOG.md          하네스를 써 본 뒤의 수정 기록
 - Linux·WSL2: 샌드박스용 `bubblewrap`, `socat`
 
 ### 2. clone과 설치
-점검 알림 훅이 `~/agent-harness/.last-audit`을 읽으므로 `~/agent-harness`에 clone한다.
+점검 알림 훅이 `~/agent-harness/.last-audit`을 읽으므로 `~/agent-harness`에 clone한다. Windows에서는 PowerShell이 아니라 Git Bash를 열고 아래 명령을 실행한다. `install.sh`는 bash 스크립트다. 실행 전에 Git Bash에서 `jq --version`과 `python -c "import yaml"`(또는 `python3`)이 되는지 확인한다.
 
 ```bash
 git clone https://github.com/sena-1212/sstack.git ~/agent-harness
