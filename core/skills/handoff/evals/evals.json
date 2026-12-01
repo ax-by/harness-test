@@ -1,0 +1,16 @@
+{
+  "skill_name": "handoff",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/handoff",
+      "expected_output": "plan의 결정·메모에 오늘 날짜로 결정, 계획 변경, 진행 중 항목 상태, 다음에 볼 것을 남기고 plan만 커밋한다",
+      "files": [],
+      "expectations": [
+        "plan의 결정·메모 섹션에 오늘 날짜 항목이 생긴다",
+        "다 끝내지 않은 항목을 체크하지 않는다",
+        "plan 파일 외의 파일을 커밋하지 않는다"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "repo": "<대상 repo 경로 또는 URL>",
+  "start_commit": "<작업을 시작하기 전 커밋>",
+  "task_name": "<작업 이름>",
+  "docs": ["intent.md", "spec.md", "plan.md"],
+  "note": "끝난 실제 작업의 승인된 intent·spec·plan을 이 폴더에 복사해 둔다"
+}

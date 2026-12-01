@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# agent-harness 저장소의 .githooks/pre-commit — 커밋에 들어가는 SKILL.md를 검사한다.
+files=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)SKILL\.md$')
+[ -n "$files" ] || exit 0
+root=$(git rev-parse --show-toplevel)
+py=$(command -v python3 || command -v python) || { echo "pre-commit: Python이 필요하다" >&2; exit 1; }   # Windows는 python만 있을 수 있음
+printf '%s\n' "$files" | sed "s#^#$root/#" | tr '\n' '\0' | xargs -0 "$py" "$root/core/scripts/check-skill.py"

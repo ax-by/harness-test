@@ -1,0 +1,16 @@
+# ~/.codex/config.toml 기준본 (agent-harness/hosts/codex/config.toml)
+# 바꿀 때는 이 파일을 고친 뒤 install.sh --host codex로 다시 복사한다.
+
+# Codex를 직접 열 때: 승인 요청을 사람 대신 auto-review 에이전트가 검토한다.
+# 헤드리스 호출(codex exec)은 기본 read-only 샌드박스를 그대로 쓴다.
+approval_policy = "on-request"
+approvals_reviewer = "auto_review"
+
+# compaction 뒤 지금 작업의 intent와 문서 경로를 다시 넣는다.
+# 관리형이 아닌 훅은 Codex의 /hooks에서 신뢰해야 실행되고, 훅을 고치면 다시 신뢰한다.
+[[hooks.SessionStart]]
+matcher = "^compact$"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = 'bash "$HOME/.codex/hooks/session-start.sh"'
