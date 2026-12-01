@@ -4,5 +4,5 @@ files=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR
 [ -n "$files" ] || exit 0
 root=$(git rev-parse --show-toplevel)
 py=""; for c in python3 python; do "$c" -c 'import yaml' >/dev/null 2>&1 && { py=$c; break; }; done   # install.sh와 같은 방식 (Windows 권장 명령은 python)
-[ -n "$py" ] || { echo "pre-commit: PyYAML이 있는 Python이 필요하다 (pip install pyyaml)" >&2; exit 1; }
+[ -n "$py" ] || { echo "pre-commit: PyYAML이 있는 Python이 필요하다 (python -m pip install pyyaml)" >&2; exit 1; }
 printf '%s\n' "$files" | sed "s#^#$root/#" | tr '\n' '\0' | xargs -0 "$py" "$root/core/scripts/check-skill.py"

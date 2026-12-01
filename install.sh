@@ -21,7 +21,12 @@ H=$(cd "$(dirname "$0")" && pwd -P)
 ts=$(date +%Y%m%d%H%M%S)
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1 ;; *) win="" ;; esac
 
-for c in git jq; do command -v "$c" >/dev/null || { echo "$c 가 필요하다." >&2; exit 1; }; done
+for c in git jq; do
+  command -v "$c" >/dev/null && continue
+  echo "$c 가 필요하다." >&2
+  [ "$c" = jq ] && [ -n "$win" ] && echo "Windows: winget install jqlang.jq (또는 scoop install jq, choco install jq). Git for Windows에는 jq가 들어 있지 않다." >&2
+  exit 1
+done
 [ "$(cd "$HOME/agent-harness" 2>/dev/null && pwd -P)" = "$H" ] || echo "주의: 하네스가 $H 에 있다. session-start.sh의 점검 알림은 ~/agent-harness/.last-audit 를 읽는다."
 
 backup() {   # 기존 파일·폴더를 ~/.agent-harness-backup/<시각>/<홈 기준 경로>로 옮긴다
@@ -71,6 +76,15 @@ link_skills() {
   for s in "$H"/core/skills/*/; do s=${s%/}; link "$s" "$dir/$(basename "$s")"; done
 }
 
+# Windows: 아무것도 건드리기 전에 symlink를 만들 수 있는지 확인한다(실패하면 기존 파일을 지운 뒤 멈추는 일을 막음).
+if [ -n "$win" ]; then
+  t=$(mktemp -d); mkdir "$t/src"
+  if ! wincmd mklink /d "$(cygpath -w "$t/link")" "$(cygpath -w "$t/src")" >/dev/null 2>&1; then
+    rm -rf "$t"; echo "symlink를 만들 수 없다. 개발자 모드를 켜거나(설정 > 시스템 > 고급 > For developers) Git Bash를 관리자 권한으로 실행한다." >&2; exit 1
+  fi
+  wincmd rmdir "$(cygpath -w "$t/link")" >/dev/null 2>&1; rm -rf "$t"
+fi
+
 echo "[$host] 설치 (하네스: $H)"
 case "$host" in
   claude)
@@ -83,7 +97,7 @@ case "$host" in
     # OS·Python에 맞춘 settings.json을 만든 뒤 복사한다.
     py=""
     for c in python3 python; do "$c" -c 'import yaml' >/dev/null 2>&1 && { py=$c; break; }; done
-    [ -n "$py" ] || echo "주의: PyYAML이 있는 Python을 찾지 못했다. skill 검사 훅이 동작하지 않는다 (pip install pyyaml)." >&2
+    [ -n "$py" ] || echo "주의: PyYAML이 있는 Python을 찾지 못했다. skill 검사 훅이 동작하지 않는다 (python -m pip install pyyaml)." >&2
     tmp=$(mktemp)
     jq --arg py "${py:-python3}" --argjson win "$([ -n "$win" ] && echo true || echo false)" '
       (if $win then .sandbox.failIfUnavailable = false else . end)

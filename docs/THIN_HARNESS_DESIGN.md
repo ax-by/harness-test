@@ -92,12 +92,12 @@
 - **어디에 반영할지:** 어느 프로젝트에서나 쓸 개선은 하네스 저장소에, 그 프로젝트에서만 맞는 내용(테스트 명령, repo의 deny 규칙)은 프로젝트 저장소에 커밋한다.
 - **plugin으로 만들지 않는다.** 공식 문서는 여러 repo에 같은 설정이 필요하면 plugin을 권한다(D5). 하지만 개인 범위(`~/.claude/skills`, `~/.claude/rules`, `~/.claude/settings.json`)에 두면 plugin 없이도 모든 repo에 적용되고(D6), 혼자 쓰는 이 구성은 개인 범위와 symlink로 충분하다. 또 plugin manifest에는 권한·샌드박스·`env`·`autoCompactWindow`·`worktree` 같은 사용자 설정을 담는 필드가 없어, 이 설정들은 plugin으로 배포할 수 없다. (D25)
 - **지원 OS:** macOS, Linux, Windows(WSL2 포함). Windows는 native를 기준으로 한다(사용자 결정 2026-12-01). native Windows에는 샌드박스와 `/ship` watch가 없으므로, Windows에서는 deny 규칙과 auto 모드로 막고 `/ship`은 PR 열기와 리뷰까지만 쓴다. (D12, D16)
-  - 훅 스크립트는 bash로 쓰고 입력 JSON을 `jq`로 읽는다. 모든 OS에 `git`과 `jq`가 필요하다. skill 검사와 skill-creator 평가에는 Python과 PyYAML이 필요하다. Windows의 공식 권장 Python 명령은 `python`이고 `python3`는 권장하지 않으므로, `install.sh`와 pre-commit은 `python3`, `python` 순서로 `import yaml`이 실제로 되는 명령을 고른다. (G4)
+  - 훅 스크립트는 bash로 쓰고 입력 JSON을 `jq`로 읽는다. 모든 OS에 `git`과 `jq`가 필요하다. Git for Windows에는 `jq`가 들어 있지 않아 따로 설치한다(`winget install jqlang.jq` 등). (G6) skill 검사와 skill-creator 평가에는 Python과 PyYAML이 필요하다. Windows의 공식 권장 Python 명령은 `python`이고 `python3`는 권장하지 않으므로, `install.sh`와 pre-commit은 `python3`, `python` 순서로 `import yaml`이 실제로 되는 명령을 고른다. (G4)
   - 훅은 `args` 없는 shell form으로 `bash "$HOME/.claude/hooks/session-start.sh"`처럼 등록한다. shell form만 `$HOME` 같은 변수를 펼치고, Windows에서는 Git Bash가 실행한다(없으면 PowerShell). `bash`로 부르면 실행 권한 문제도 피한다. (D7)
   - 그래서 Windows에는 Git for Windows를 설치하고 같은 bash 스크립트를 쓴다. git 훅도 Git for Windows가 실행한다.
   - 샌드박스는 macOS, Linux, WSL2에서만 동작한다. Linux와 WSL2에는 `bubblewrap`과 `socat`이 필요하다. (D12)
   - 훅 스크립트와 git 훅은 LF 줄바꿈으로 고정하고(`.gitattributes`에 `*.sh text eol=lf` 등) 실행 권한을 준다(`chmod +x`, 저장소에는 `git update-index --chmod=+x`). Windows에서 CRLF로 바뀌면 bash 스크립트가 오류로 끝나고, `PreCompact` 훅이 종료 코드 2로 끝나면 compaction이 막힌다. 실행 권한이 없는 git 훅은 실행되지 않는다. (D7)
-  - Windows에서 Git Bash의 `ln -s`는 링크 대신 복사를 만든다. `install.sh`는 Windows에서 `cmd`의 `mklink /d <링크> <대상 폴더>`(파일은 `/d` 없이)를 부른다. 관리자 권한, "Create symbolic links" 권한, 개발자 모드 중 하나가 필요하다. (G2, D2) Git Bash는 `/d`처럼 경로로 보이는 인자를 Windows 경로로 바꿀 수 있으므로 `MSYS2_ARG_CONV_EXCL='*'`로 변환을 끄고 부른다. (G5)
+  - Windows에서 Git Bash의 `ln -s`는 링크 대신 복사를 만든다. `install.sh`는 Windows에서 `cmd`의 `mklink /d <링크> <대상 폴더>`(파일은 `/d` 없이)를 부른다. 관리자 권한, "Create symbolic links" 권한, 개발자 모드 중 하나가 필요하다. (G2, D2) 개발자 모드는 설정 > 시스템 > 고급 > For developers에서 켜고, 켤 때 관리자 권한이 필요하다. (G7) `install.sh`는 아무것도 건드리기 전에 임시 폴더에서 `mklink`를 한 번 시도해, 권한이 없으면 기존 파일을 옮기기 전에 멈춘다. Git Bash는 `/d`처럼 경로로 보이는 인자를 Windows 경로로 바꿀 수 있으므로 `MSYS2_ARG_CONV_EXCL='*'`로 변환을 끄고 부른다. (G5)
   - Windows 동작은 `.github/workflows/windows-smoke.yml`이 GitHub Actions Windows runner에서 확인한다. 그 runner에서 `shell: bash`는 Git for Windows의 bash다. (G3) Claude Code 자체가 훅을 부르는 방식과 개발자 모드가 꺼진 컴퓨터의 symlink 권한은 이 워크플로로 확인하지 못한다.
   - 훅 스크립트는 프로세스를 적게 띄운다. Git Bash에서는 프로세스 생성이 느려, 훅 한 번에 프로세스를 약 130개 띄우던 공개 저장소의 훅이 7~12초 걸려 그 저장소가 둔 10초 timeout을 넘긴 일이 있었다. 공식 command 훅 기본 timeout은 600초다. (R5, D7)
 
@@ -635,6 +635,8 @@ exit 1
 | G3 | GitHub Actions 공식 문서: Workflow syntax(Windows에서 `shell: bash`는 Git for Windows bash), Variables(`if: vars.X == 'true'` 예시) — https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables |
 | G4 | Python 공식 문서: Using Python on Windows (권장 명령 `python`, `python3`는 권장하지 않음) — https://docs.python.org/3/using/windows.html |
 | G5 | MSYS2: Filesystem paths (인자 경로 변환과 `MSYS2_ARG_CONV_EXCL`) — https://www.msys2.org/docs/filesystem-paths/ |
+| G6 | jq 공식 다운로드(Windows: winget·scoop·choco·바이너리), Git for Windows 번들 요청 거절 이슈 #2124·#3374 — https://jqlang.org/download/ |
+| G7 | Microsoft Learn: Enable Developer Mode, CreateSymbolicLinkW(`SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE`) — https://learn.microsoft.com/en-us/windows/advanced-settings/developer-mode |
 
 ### 빅테크 저자 논문 (`bigtech-papers/`)
 | 코드 | 논문 |
