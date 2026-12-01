@@ -66,7 +66,7 @@ cd ~/agent-harness
 claude-opus-5-5
 ```
 
-Claude Code를 켤 때 `SessionStart` 훅이 지금 모델을 이 목록과 비교한다. 목록에 없는 모델이거나 마지막 점검 뒤 30일이 지났으면 "하네스 점검 시점" 알림을 하루 한 번 띄운다(구성안 4-2). 모델이 바뀌면 예전 모델에 맞춘 규칙을 다시 봐야 하기 때문이다. 처음에는 둘째 줄이 비어 있어서 첫 실행 때 "모델 ○○ 로 점검한 기록이 없다" 알림이 뜬다. 그 알림에 나온 모델 식별자를 둘째 줄에 적고 커밋하면 된다. 점검을 마칠 때마다 날짜를 고친다.
+Claude Code를 켤 때 `SessionStart` 훅이 지금 모델을 이 목록과 비교한다. 목록에 없는 모델이거나 마지막 점검 뒤 30일이 지났으면 "하네스 점검 시점" 알림을 띄운다. 점검을 기록하지 않으면 1일, 2일 뒤, 그 뒤로는 7일마다 다시 알린다(구성안 4-2). 모델이 바뀌면 예전 모델에 맞춘 규칙을 다시 봐야 하기 때문이다. 처음에는 둘째 줄이 비어 있어서 첫 실행 때 "모델 ○○ 로 점검한 기록이 없다" 알림이 뜬다. 그 알림에 나온 모델 식별자를 둘째 줄에 적고 커밋하면 된다. 점검을 마칠 때마다 날짜를 고친다.
 
 ### 4. 설치 뒤 확인
 1. Claude Code 새 세션에서 `/context all`로 `~/.claude/CLAUDE.md`와 skill이 로드됐는지 본다.
@@ -109,14 +109,14 @@ bash core/scripts/run-skill-eval.sh core/skills/check-spec     # 여러 skill을
 - skill을 고치는 동안에는 skill-creator(`/plugin install skill-creator@claude-plugins-official`)로 반복해도 된다.
 
 ## 하네스 개선
-- 시점: 같은 지적 두 번째, 기능 완료(`check-spec`이 `retro`를 권함), skill 수정, 모델·Claude Code 큰 업데이트, 한 달에 한 번. 모델 변경과 30일 경과는 SessionStart 훅이 하루 한 번 알린다.
+- 시점: 같은 지적 두 번째, 기능 완료(`check-spec`이 `retro`를 권함), skill 수정, 모델·Claude Code 큰 업데이트, 한 달에 한 번. 모델 변경과 30일 경과는 SessionStart 훅이 알린다(다시 알리는 간격 1일 → 2일 → 7일).
 - skill eval은 CI를 켜면 매주 월요일에 모든 skill을 자동으로 돌린다(`skill-eval.yml`). 한 번 돌 때 eval 케이스마다 skill이 있을 때와 없을 때 두 번씩 `claude -p`를 실행하므로 구독 사용량을 쓴다.
 - 적용: `retro` 제안 중 사용자가 고른 것만, `~/agent-harness`에서 연 세션에서 적용하고 `HARNESS_CHANGELOG.md`에 한 줄 남긴다. 점검 뒤 `.last-audit`을 갱신한다.
 
 ## 첫 실행에서 확인할 것 (사용자 컴퓨터, Windows native)
 `.github/workflows/windows-smoke.yml`이 Windows runner에서 install.sh, 훅 스크립트, git 훅을 실행해 본다. push하면 자동으로 돌고, 결과는 GitHub의 Actions 탭에서 본다. 이 워크플로로 확인할 수 없는 것만 아래에 남긴다.
 - 개발자 모드가 꺼진 노트북에서 `mklink`가 되는지. 안 되면 개발자 모드를 켠다.
-- Claude Code에서 SKILL.md를 Edit과 Write로 한 번씩 고쳐 skill 검사 훅이 도는지(`if: "Edit(//**/SKILL.md)"` 조건).
+- Claude Code에서 SKILL.md를 Edit과 Write로 한 번씩 고쳐 skill 검사 훅이 도는지(`if: "Edit(**/SKILL.md)"` 조건, Claude Code를 연 폴더 아래의 SKILL.md만 잡음).
 - Codex를 쓸 경우 SessionStart 훅이 Windows에서 실행되는지. 안 되면 `config.toml`의 훅에 `command_windows`를 적는다.
 - Antigravity를 쓸 경우 Claude Code 전용 frontmatter 키(`context`, `background`, `disable-model-invocation`)를 무시하는지.
 

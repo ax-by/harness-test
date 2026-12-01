@@ -199,11 +199,11 @@
 | 훅 | 도구 | 위치 | 하는 일 | 근거 |
 |---|---|---|---|---|
 | `PostToolUse` (Edit·Write) 포매터 | Claude Code | repo `.claude/settings.json` | 수정한 파일에 포매터 실행. repo가 CI에서 포맷을 검사하고 몇 초 안에 끝날 때만 둔다 | D1 |
-| `PostToolUse` (Edit·Write) skill 검사 | Claude Code | `~/.claude/settings.json` → `check-skill.py --hook` | 수정한 파일이 `SKILL.md`면 검사하고, 위반이 있으면 종료 코드 2와 stderr로 Claude에게 알림. 핸들러 두 개에 `if: "Edit(//**/SKILL.md)"`, `if: "Write(//**/SKILL.md)"`를 걸어 SKILL.md일 때만 프로세스를 띄움 | D3, D7, D14 |
+| `PostToolUse` (Edit·Write) skill 검사 | Claude Code | `~/.claude/settings.json` → `check-skill.py --hook` | 수정한 파일이 `SKILL.md`면 검사하고, 위반이 있으면 종료 코드 2와 stderr로 Claude에게 알림. 핸들러 두 개에 `if: "Edit(**/SKILL.md)"`, `if: "Write(**/SKILL.md)"`를 걸어 SKILL.md일 때만 프로세스를 띄움 | D3, D7, D14 |
 | `Stop` | Claude Code | repo `.claude/settings.json` | 몇 초 안에 끝나는 검사(타입체크·린트)만 실행. 실패하면 종료 코드 2로 종료를 막음. 그런 검사가 있는 repo만 | D1, A1, T2 |
 | `PreCompact` | Claude Code | `~/.claude/settings.json` → `pre-compact.sh` | 출력이 compaction 요약의 지시가 됨. 요약에 남길 항목을 지정 | D7, A7, A8, O3, P2, P3 |
 | `SessionStart` (`compact`) | Claude Code, Codex | `~/.claude/settings.json`, `~/.codex/config.toml` `[hooks]` → `session-start.sh` | 지금 작업의 intent 전문과 spec·plan 경로, 최근 커밋을 다시 넣음 | D7, D14, O6, P2, P4 |
-| `SessionStart` (`startup`) | Claude Code | `~/.claude/settings.json` → `session-start.sh` | 모델이 바뀌었거나 마지막 점검 뒤 30일이 지났으면 사용자에게 점검 시점을 알림. 하루 한 번만 (4장) | D7, R5 |
+| `SessionStart` (`startup`) | Claude Code | `~/.claude/settings.json` → `session-start.sh` | 모델이 바뀌었거나 마지막 점검 뒤 30일이 지났으면 사용자에게 점검 시점을 알림. 기록할 때까지 1일 → 2일 → 7일 간격으로 다시 알림 (4장) | D7, R5 |
 | git `commit-msg` | 모든 도구 | repo `.githooks/commit-msg` | plan이 있는 작업에서 계획에 없는 파일이 바뀌면 경고하고 기록함. 기본 observe 모드라 커밋은 막지 않음 | S1, A1, R5, R6 |
 | git `pre-commit` | 모든 도구 | 하네스 저장소 `.githooks/pre-commit` | 커밋되는 `SKILL.md`를 `check-skill.py`로 검사하고, 실패하면 커밋을 막음 | D3, R8, R9, R10 |
 
@@ -214,7 +214,7 @@
   - Codex는 모델에 보이는 훅 출력을 기본 약 2,500토큰에서 자르고, 넘는 내용은 파일에 저장한 뒤 경로와 미리보기를 넣는다. (O6) intent는 짧게 쓰는 문서라 이 한도를 조정하지 않는다.
   - Codex의 `PreCompact`는 stdout을 쓰지 않으므로 요약 지시 훅은 Codex에서 효과가 없다. (O6) Windows에서는 `commandWindows`로 실행 명령을 따로 적을 수 있다.
 - **훅 스크립트는 입력 JSON의 `cwd`에서 git을 실행한다.** 훅의 실행 위치는 worktree를 따라가지 않고, 입력 JSON의 `cwd`만 Claude가 작업 중인 폴더를 따라간다. (D15)
-- **훅 `if` 조건:** `if`는 권한 규칙 문법으로 쓰고 규칙 하나만 담는다. Edit과 Write를 모두 걸려면 핸들러를 둘로 나눈다. `if`가 맞지 않으면 스크립트를 띄우지 않아 프로세스 생성 비용을 피한다. 경로의 `//`는 현재 폴더 밖까지 포함하는 절대 경로 패턴이다. 훅 문서에 `//` 예시는 없어 첫 사용 때 SKILL.md를 Edit과 Write로 한 번씩 고쳐 확인한다. (D7, D14, D11)
+- **훅 `if` 조건:** `if`는 권한 규칙 문법으로 쓰고 규칙 하나만 담는다. Edit과 Write를 모두 걸려면 핸들러를 둘로 나눈다. `if`가 맞지 않으면 스크립트를 띄우지 않아 프로세스 생성 비용을 피한다. 경로는 `**/SKILL.md`로 써서 Claude Code를 연 폴더 아래 어느 깊이의 SKILL.md든 잡는다. Claude Code CHANGELOG는 2.1.176에서 Read·Edit·Write 경로의 훅 `if`를 고쳤고, 2.1.214에서 깊이와 상관없이 맞추려면 `**/dir/**` 형태로 쓰라고 한다. 파일시스템 절대 경로(`//`) 형태는 훅 문서에 예시가 없어 쓰지 않는다. 그 폴더 밖에서 고친 SKILL.md는 하네스 저장소 `pre-commit`이 커밋 때 검사한다. (D7, D14, D11, R8)
 - **`.last-audit`은 CR을 지우고 읽는다.** Windows 편집기가 CRLF로 저장하면 모델 이름 비교가 맞지 않아 알림이 매일 뜬다. `.gitattributes`로도 LF를 고정한다.
 - **오래 걸리는 테스트를 매번 강제하지 않는다.**
   - 과도한 필수 검증이 비용 증가의 가장 큰 원인이었다. (B3)
@@ -252,7 +252,7 @@
 
 **스크립트** (임시 저장소에서 아래 경우를 실행해 확인했다. 원본: 하네스 저장소 `core/`)
 - `commit-msg`: 새 plan 통과, 목록 안 파일·`## 테스트` 파일·폴더 항목·lock 파일 통과, 목록 밖 한글 파일 observe 경고, 체크박스만 바뀐 plan과 목록 밖 파일은 경고, `## 바뀌는 파일`·`## 결정·메모`를 고치면 통과, enforce 차단, 이유 적으면 통과, 연속 두 번 차단 뒤 통과, 목록 안 파일 삭제 통과, merge 커밋 통과, detached HEAD 통과, 모드 미설정 시 observe, worktree를 지워도 기록이 남음
-- `session-start.sh`: 하위 폴더에서 시작해도 문서를 찾음, git 저장소가 아니면 출력 없음, 기본 브랜치에서 출력 없음, `worktree-feat/login` → `feat-login`, startup 알림 하루 한 번, CRLF로 저장된 `.last-audit`에서도 모델 비교가 맞음, 한글 5,000자 intent는 전문·9,500자는 경로만
+- `session-start.sh`: 하위 폴더에서 시작해도 문서를 찾음, git 저장소가 아니면 출력 없음, 기본 브랜치에서 출력 없음, `worktree-feat/login` → `feat-login`, startup 알림 간격 1일 → 2일 → 7일, `.last-audit`을 갱신하면 멈추고 30일 뒤 다시 시작, 새 모델이면 처음부터, CRLF로 저장된 `.last-audit`에서도 모델 비교가 맞음, 한글 5,000자 intent는 전문·9,500자는 경로만
 - `install.sh`: 세 도구 설치, 다시 실행해도 백업이 생기지 않음, 기존 실제 폴더는 `~/.agent-harness-backup/`으로 백업, `--host` 값이 없으면 사용법을 출력하고 끝남
 - `run-skill-eval.sh`: 가짜 `claude`로 다섯 skill의 scaffold·with/without 실행·`summary.md` 생성 확인
 - `pre-compact.sh`: 문서가 있을 때만 경로 문장 출력
@@ -261,7 +261,7 @@
 ```bash
 #!/usr/bin/env bash
 # core/hooks/session-start.sh — SessionStart (Claude Code matcher: startup|compact, Codex: compact)
-# compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 하루 한 번 알린다
+# compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 알린다(다시 알리는 간격 1일 → 2일 → 7일)
 input=$(cat)
 field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
 src=$(field .source); cwd=$(field .cwd); [ -n "$cwd" ] || cwd=$PWD
@@ -288,14 +288,22 @@ fi
 if [ "$src" = startup ]; then
   audit="$HOME/agent-harness/.last-audit"; stamp="$HOME/agent-harness/.audit-notified"
   [ -f "$audit" ] || exit 0
-  today=$(date +%F); [ "$(cat "$stamp" 2>/dev/null)" = "$today" ] && exit 0  # 하루 한 번만 알림
-  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""
-  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
-  ts=$(date -d "$last" +%s 2>/dev/null || date -j -f %F "$last" +%s 2>/dev/null) || exit 0
-  days=$(( ($(date +%s) - ts) / 86400 ))
+  today=${HARNESS_TODAY:-$(date +%F)}                                       # HARNESS_TODAY는 테스트용
+  dsec() { date -d "$1" +%s 2>/dev/null || date -j -f %F "$1" +%s 2>/dev/null; }
+  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""; mkey=""
+  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; mkey=$model; fi
+  ts=$(dsec "$last") && now=$(dsec "$today") || exit 0
+  days=$(( (now - ts) / 86400 ))
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
   [ -n "$due" ] || exit 0
-  echo "$today" > "$stamp"
+  # 다시 알리는 간격을 늘린다: 첫 알림 뒤 1일, 두 번째 뒤 2일, 세 번째부터 7일(gstack 업그레이드 안내와 같은 간격).
+  # .last-audit 내용이나 처음 보는 모델이 바뀌면 처음부터 다시 센다.
+  key=$({ tr -d '\r' < "$audit"; printf '|%s' "$mkey"; } | cksum | cut -d' ' -f1)
+  next=""; level=0; skey=""; [ -f "$stamp" ] && read -r next level skey < "$stamp"
+  if [ "$skey" = "$key" ]; then [[ "$today" < "$next" ]] && exit 0; else level=0; fi
+  case "${level:-0}" in 0) gap=1 ;; 1) gap=2 ;; *) gap=7 ;; esac
+  nx=$(date -d "$today +$gap days" +%F 2>/dev/null || date -j -v+"${gap}"d -f %F "$today" +%F 2>/dev/null) || exit 0
+  echo "$nx $(( ${level:-0} + 1 )) $key" > "$stamp"
   jq -n --arg m "하네스 점검 시점: $due. /doctor prompt-audit, /skill-doctor를 실행하고 skill eval을 다시 돌린 뒤 ~/agent-harness/.last-audit에 오늘 날짜와 모델을 적는다(절차: ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1)." '{systemMessage: $m}'
 fi
 exit 0
@@ -459,11 +467,11 @@ exit 1
 감지와 제안은 자동으로 하고 적용은 사람이 승인한다. 회사 실무와 연구도 감지·제안을 자동화하고 적용은 사람이 리뷰하는 구조다. (O4, B2, E2, E3)
 
 - **기능이 끝났을 때 `retro` 권유:** 자동 호출이 허용된 `check-spec`이 완료 기준을 모두 통과한 것을 확인하면 사용자에게 `retro` 실행을 권한다. `retro` 자체는 수동으로 둔다. (3-3)
-- **모델 변경·정기 점검 알림:** `SessionStart`(`startup`) 훅이 지금 모델 식별자와 `~/agent-harness/.last-audit`을 비교한다. 지금 모델로 점검한 기록이 없거나 마지막 점검 뒤 30일이 지났으면 알린다. 같은 날에는 한 번만 알리고, 알린 날짜는 `~/agent-harness/.audit-notified`에 적는다.
+- **모델 변경·정기 점검 알림:** `SessionStart`(`startup`) 훅이 지금 모델 식별자와 `~/agent-harness/.last-audit`을 비교한다. 지금 모델로 점검한 기록이 없거나 마지막 점검 뒤 30일이 지났으면 알린다. 점검을 기록하지 않으면 첫 알림 뒤 1일, 두 번째 뒤 2일, 세 번째부터 7일 뒤에 다시 알린다. 다음 알림 날짜·횟수·상태 값은 `~/agent-harness/.audit-notified`에 적고, `.last-audit` 내용이나 처음 보는 모델이 바뀌면 처음부터 다시 센다.
   - `.last-audit` 형식: 첫 줄에 점검 날짜(`2026-12-01`), 그다음 줄부터 점검한 모델 식별자(`claude-opus-5-5`)를 한 줄씩 적는다. 점검만 하고 고친 것이 없어도 갱신한다.
   - 사용자에게 보이게 하려면 `systemMessage`로 출력한다. Claude Code는 `systemMessage`를 Claude가 아니라 사용자에게 보여 준다. (R5)
   - **점검 용도와 30일의 근거:** 지침·skill이 낡았는지 정기적으로 점검하라는 권고와, 낡음을 찾아 사람에게 보고하고 수정은 사람이 하는 장치는 공식 문서(D2 "periodically", D3 `/skill-doctor`), 공식 플러그인(R8 champion-kit: 매달 1일 CLAUDE.md·skill의 낡은 줄 보고), 공개 저장소(R9 ECC `config-gc`: 약 30일마다 점검), 블로그(G8 Addy Osmani: 2주~한 달마다 `/doctor`)에 공통이다. 사람이 손으로 하는 점검 주기로 30일보다 나은 수치를 제시한 자료는 없다. 같은 형태(경과일·모델 변경 기준으로 시작 때 점검 시점을 알리는 훅)의 사례는 찾지 못했다.
-  - **하루 한 번 다시 알리기: 근거 없음.** 인접 사례는 상태가 바뀔 때까지 한 번만 알리거나(Claude Code 시작 경고), 간격을 늘려 가며 다시 묻는다(gstack 업그레이드: 24시간 → 48시간 → 1주). 둘 다 업데이트·설정 안내용이다.
+  - **다시 알리는 간격:** 하루마다 다시 알리는 근거는 없었다. 인접 사례는 상태가 바뀔 때까지 한 번만 알리거나(Claude Code 시작 경고), 간격을 늘려 가며 다시 묻는다(gstack 업그레이드: 24시간 → 48시간 → 1주, R10). 둘 다 업데이트·설정 안내용이다. 이 중 gstack 방식(1일 → 2일 → 7일)을 쓴다(사용자 결정 2026-12-01).
   - **안내로 둔다(사용자 결정 2026-12-01).** 시작할 때 저장한 상태와 지금 값을 비교해 다를 때만 보여 주고, 반복을 막는 기록을 두는 방식은 공개 하네스(oh-my-claudecode `SessionStart` `systemMessage` 업데이트 안내), Codex(모델 이전 안내와 `notice.model_migrations` 기록), Claude Code(startup notice)가 공통으로 쓴다. 사람에게 되묻는 방식(gstack의 AskUserQuestion, Codex 시작 화면)은 skill·지침·기록 파일이 더 필요해 넣지 않는다. 안내 문구는 할 일(`/doctor prompt-audit`, `/skill-doctor`, eval 재실행, `.last-audit` 갱신)을 직접 적는다.
   - 모델 정보는 `SessionStart` 훅만 받을 수 있지만 항상 들어오지는 않는다. (D7) 그래서 날짜 기준 점검을 함께 둔다.
 - **commit-msg 훅 모드 정하기:** 한 달 점검 때 `plan-sync.log`를 본다. 잘못 잡은 경우가 많으면 스크립트의 목록 읽기나 제외 규칙을 고친다. 잘못 잡은 경우가 적은데 경고가 계속 무시됐다면 그 repo만 `enforce`로 올린다. (A1)
@@ -565,7 +573,7 @@ exit 1
 | auto memory | auto memory는 강제되지 않는 컨텍스트이고 그 컴퓨터에만 남는다(D2) | 켜 둔다. 지켜야 하는 규칙은 AGENTS.md에 적는다 | `/memory`로 적힌 내용 확인, 틀린 것은 삭제(D2) |
 | 하네스를 얼마나 갖출지 | 공식 문서는 기본값을 믿고 비용이 드러날 때만 바꾸라고 한다(D1). 맞는 하네스는 모델과 작업마다 다르다(P9) | skill 5개, Claude Code 훅 4종(`PostToolUse` 2개, `Stop`, `PreCompact`, `SessionStart`), git 훅 2개(`commit-msg`, 하네스 저장소 `pre-commit`), 스크립트 6개(`session-start.sh`, `pre-compact.sh`, `commit-msg`, `check-skill.py`, `pre-commit`, `run-skill-eval.sh`)로 시작한다. 같은 실패가 반복될 때만 하나씩 더한다 | 더할 때마다 `HARNESS_CHANGELOG.md`에 기록(E1, G1). 한 달에 한 번 안 쓰는 것 빼기(T3, E3) |
 | 개인 설정 배포 방식 | 공식 문서는 skill 폴더와 rules의 symlink를 지원한다(D2, D3, O5). plugin은 여러 repo에 같은 설정이 필요할 때 권한다(D5) | 핵심층은 symlink, 연결층 설정은 복사. 개인 범위로 충분하므로 plugin으로 만들지 않는다 | 설정 복사 전 `diff`(D4). Windows는 `mklink`(G2) |
-| 개선 루프를 언제 돌릴지 | 공식 도구는 손으로 실행한다(D2, D3, R10). 회사 실무와 연구는 감지·제안을 자동화하고 적용은 사람이 리뷰한다(O4, B2, E2, E3). 자동 적용은 사례에 과하게 맞춰질 수 있다(P4, L1) | 점검과 적용은 손으로, 시점 알림만 자동으로 한다 | 완료 기준을 모두 통과하면 `check-spec`이 `retro`를 권함. `SessionStart`(`startup`) 훅이 하루 한 번 알림(D7, R5) |
+| 개선 루프를 언제 돌릴지 | 공식 도구는 손으로 실행한다(D2, D3, R10). 회사 실무와 연구는 감지·제안을 자동화하고 적용은 사람이 리뷰한다(O4, B2, E2, E3). 자동 적용은 사례에 과하게 맞춰질 수 있다(P4, L1) | 점검과 적용은 손으로, 시점 알림만 자동으로 한다 | 완료 기준을 모두 통과하면 `check-spec`이 `retro`를 권함. `SessionStart`(`startup`) 훅이 다시 알리는 간격 1일 → 2일 → 7일(D7, R5, R10) |
 | 지원 OS | 샌드박스는 macOS·Linux·WSL2에서만, Windows 훅은 Git Bash로 실행(D7, D12). native Windows는 `/ship` watch 없음(D16) | macOS, Linux, Windows(WSL2 포함). 훅은 같은 bash 스크립트 | `failIfUnavailable`은 OS별. Windows는 native 기준(샌드박스·watch 없음) |
 | plan 승인 뒤 구현 시작 | 공식 설정 `showClearContextOnPlanAccept`는 승인과 함께 컨텍스트를 비우고 plan만으로 구현을 시작한다(D4). 플레이북은 승인된 plan을 `plan.md`로 커밋한다(S1). 공개 저장소도 plan을 파일로 저장하고 fresh 컨텍스트에서 실행한다(R9, R12) | 설정을 켜고 "Yes, clear context and …"로 승인한다. 비워진 세션이 먼저 plan을 `plan/<작업 이름>.md`로 저장·커밋한다 | AGENTS.md 작업 문서 규칙 두 줄(3-1) |
 | fork 모드 | 기본으로 켜져 있고, fork는 대화 전체를 물려받으며, 켜져 있으면 Claude가 서브에이전트를 기다리지 못한다(D19) | `CLAUDE_CODE_FORK_SUBAGENT=0`으로 끈다 | 없음 |

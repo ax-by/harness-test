@@ -122,6 +122,6 @@ esac
 
 git -C "$H" config core.hooksPath .githooks && echo "  하네스 저장소 git 훅: .githooks"
 if [ -f "$H/.last-audit" ] && [ "$(grep -c . "$H/.last-audit")" -lt 2 ]; then
-  echo "  .last-audit 둘째 줄부터 지금 쓰는 모델 식별자(예: claude-opus-5-5)를 적는다. 적기 전까지 점검 알림이 하루 한 번 뜬다."
+  echo "  .last-audit 둘째 줄부터 지금 쓰는 모델 식별자(예: claude-opus-5-5)를 적는다. 적기 전까지 점검 알림이 1일, 2일, 그 뒤 7일 간격으로 뜬다."
 fi
 echo "완료."

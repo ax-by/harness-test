@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # core/hooks/session-start.sh — SessionStart (Claude Code matcher: startup|compact, Codex: compact)
-# compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 하루 한 번 알린다
+# compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 알린다(다시 알리는 간격 1일 → 2일 → 7일)
 input=$(cat)
 field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
 src=$(field .source); cwd=$(field .cwd); [ -n "$cwd" ] || cwd=$PWD
@@ -27,14 +27,22 @@ fi
 if [ "$src" = startup ]; then
   audit="$HOME/agent-harness/.last-audit"; stamp="$HOME/agent-harness/.audit-notified"
   [ -f "$audit" ] || exit 0
-  today=$(date +%F); [ "$(cat "$stamp" 2>/dev/null)" = "$today" ] && exit 0  # 하루 한 번만 알림
-  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""
-  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
-  ts=$(date -d "$last" +%s 2>/dev/null || date -j -f %F "$last" +%s 2>/dev/null) || exit 0
-  days=$(( ($(date +%s) - ts) / 86400 ))
+  today=${HARNESS_TODAY:-$(date +%F)}                                       # HARNESS_TODAY는 테스트용
+  dsec() { date -d "$1" +%s 2>/dev/null || date -j -f %F "$1" +%s 2>/dev/null; }
+  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""; mkey=""
+  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; mkey=$model; fi
+  ts=$(dsec "$last") && now=$(dsec "$today") || exit 0
+  days=$(( (now - ts) / 86400 ))
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
   [ -n "$due" ] || exit 0
-  echo "$today" > "$stamp"
+  # 다시 알리는 간격을 늘린다: 첫 알림 뒤 1일, 두 번째 뒤 2일, 세 번째부터 7일(gstack 업그레이드 안내와 같은 간격).
+  # .last-audit 내용이나 처음 보는 모델이 바뀌면 처음부터 다시 센다.
+  key=$({ tr -d '\r' < "$audit"; printf '|%s' "$mkey"; } | cksum | cut -d' ' -f1)
+  next=""; level=0; skey=""; [ -f "$stamp" ] && read -r next level skey < "$stamp"
+  if [ "$skey" = "$key" ]; then [[ "$today" < "$next" ]] && exit 0; else level=0; fi
+  case "${level:-0}" in 0) gap=1 ;; 1) gap=2 ;; *) gap=7 ;; esac
+  nx=$(date -d "$today +$gap days" +%F 2>/dev/null || date -j -v+"${gap}"d -f %F "$today" +%F 2>/dev/null) || exit 0
+  echo "$nx $(( ${level:-0} + 1 )) $key" > "$stamp"
   jq -n --arg m "하네스 점검 시점: $due. /doctor prompt-audit, /skill-doctor를 실행하고 skill eval을 다시 돌린 뒤 ~/agent-harness/.last-audit에 오늘 날짜와 모델을 적는다(절차: ~/agent-harness/docs/THIN_HARNESS_DESIGN.md 4-1)." '{systemMessage: $m}'
 fi
 exit 0

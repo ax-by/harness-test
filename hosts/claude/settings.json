@@ -57,12 +57,12 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Edit(//**/SKILL.md)",
+            "if": "Edit(**/SKILL.md)",
             "command": "python3 \"$HOME/.claude/hooks/check-skill.py\" --hook"
           },
           {
             "type": "command",
-            "if": "Write(//**/SKILL.md)",
+            "if": "Write(**/SKILL.md)",
             "command": "python3 \"$HOME/.claude/hooks/check-skill.py\" --hook"
           }
         ]
