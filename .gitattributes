@@ -4,3 +4,5 @@
 core/git-hooks/* text eol=lf
 .githooks/* text eol=lf
 install.sh text eol=lf
+# 점검 기록: Windows 편집기가 CRLF로 저장해도 git이 LF로 맞춘다
+.last-audit text eol=lf

@@ -1,4 +1,5 @@
-# 바뀐 skill을 skill-creator로 eval하고 결과를 artifact로 남긴다. PR을 막지 않고 보고만 한다.
+# 바뀐 skill의 eval을 헤드리스로 실행하고 결과를 artifact로 남긴다. PR을 막지 않고 보고만 한다.
+# 케이스별 git 상태는 core/skills/<이름>/evals/scaffold/<id>.sh가 만든다(core/scripts/run-skill-eval.sh).
 #
 # 켜기 전에 할 일 (구성안 4-4)
 # 1. 로컬에서 `claude -p` 헤드리스 실행이 사람 입력 없이 끝나는지 확인한다.
@@ -40,20 +41,20 @@ jobs:
           echo "list=${list# }" >> "$GITHUB_OUTPUT"
           echo "eval 대상: ${list:-없음}"
 
-      - name: skill-creator로 eval
+      - uses: actions/setup-node@v4
         if: steps.pick.outputs.list != ''
-        uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
-          plugins: skill-creator@claude-plugins-official
-          prompt: |
-            skill-creator로 다음 skill들의 evals/evals.json 케이스를 실행한다: ${{ steps.pick.outputs.list }}
-            skill마다 skill이 있을 때와 없을 때의 통과율, 시간, 토큰을 비교한다.
-            사람이 검토하는 단계와 뷰어는 건너뛰고, 결과를 eval-results/<skill 이름>/ 에 benchmark.json과 summary.md로 쓴다.
-            skill 파일은 고치지 않는다.
-          claude_args: "--permission-mode auto --max-turns 80"
+          node-version: "22"
+
+      - name: Claude Code 설치
+        if: steps.pick.outputs.list != ''
+        run: npm install -g @anthropic-ai/claude-code@latest
+
+      - name: eval 실행
+        if: steps.pick.outputs.list != ''
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash core/scripts/run-skill-eval.sh ${{ steps.pick.outputs.list }}
 
       - name: 결과 올리기
         if: always() && steps.pick.outputs.list != ''

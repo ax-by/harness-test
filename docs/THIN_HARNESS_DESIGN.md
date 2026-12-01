@@ -34,21 +34,25 @@
 │  ├─ skills/<이름>/                    ⇢ ~/.claude/skills/<이름>, ~/.agents/skills/<이름>, ~/.gemini/config/skills/<이름>
 │  │   ├─ SKILL.md                     (도구 이름 없이 쓴 본문 + Claude Code용 frontmatter)
 │  │   ├─ agents/openai.yaml           (Codex 수동 전용 표시, 수동 skill만)
-│  │   └─ evals/evals.json             (skill-creator 평가 케이스)
+│  │   ├─ evals/evals.json             (skill-creator 평가 케이스)
+│  │   └─ evals/scaffold/<id>.sh       (케이스별 git 상태를 만드는 셋업 스크립트, 4-4)
 │  ├─ hooks/session-start.sh           ⇢ ~/.claude/hooks/  (compact: 작업 문서 다시 넣기 / startup: 점검 시점 알림)
 │  ├─ hooks/pre-compact.sh             ⇢ ~/.claude/hooks/  (compaction 요약 지시)
 │  ├─ git-hooks/commit-msg             (각 repo의 .githooks/에 복사하는 원본)
-│  └─ scripts/check-skill.py           (SKILL.md 형식·분량 검사)
+│  ├─ scripts/check-skill.py           (SKILL.md 형식·분량 검사)
+│  ├─ scripts/run-skill-eval.sh        (skill eval 실행: 임시 git 저장소 + `claude -p`, 결과만 남김, 4-4)
+│  └─ templates/project/               (대상 repo에 복사할 원본: AGENTS.md 작업 문서 규칙, CLAUDE.md, 설정 등)
 ├─ hosts/                              (도구별 연결층)
-│  ├─ claude/settings.json             → ~/.claude/settings.json  (auto 모드, deny, 샌드박스, 훅 등록, autoCompactWindow, worktree.baseRef)
+│  ├─ claude/settings.json             → ~/.claude/settings.json  (auto 모드, deny, 샌드박스, 훅 등록, autoCompactWindow, worktree.baseRef, fork 모드 끔, plan 승인 때 컨텍스트 비우기)
 │  ├─ claude/rules/*.md                ⇢ ~/.claude/rules/        (언어·파일 종류별 규칙, paths: 지정)
 │  └─ codex/config.toml                → ~/.codex/config.toml    (승인 정책, [hooks]에 session-start.sh 등록)
 ├─ install.sh                          (install.sh --host claude|codex|agy)
 ├─ .githooks/pre-commit                (커밋되는 SKILL.md를 check-skill.py로 검사)
 ├─ .github/workflows/skill-eval.yml    (PR·정기 실행 때 바뀐 skill eval, 결과 보고만)
+├─ .github/workflows/windows-smoke.yml (Windows runner의 Git Bash에서 install.sh·훅 스크립트 실행 확인)
 ├─ harness-evals/                      (하네스 평가 케이스: 끝난 작업 3~5개)
-├─ HARNESS_CHANGELOG.md                (하네스 수정 기록)
-├─ .gitattributes                      (*.sh, core/git-hooks/*, .githooks/* 는 LF 줄바꿈 고정)
+├─ HARNESS_CHANGELOG.md                (하네스를 써 본 뒤의 수정 기록, 4-3)
+├─ .gitattributes                      (*.sh, core/git-hooks/*, .githooks/*, .last-audit 는 LF 줄바꿈 고정)
 ├─ .gitignore                          (core/skills/*-workspace/, .audit-notified)
 └─ .last-audit                         (마지막 점검 날짜와 점검한 모델 식별자)
 
@@ -79,19 +83,22 @@
   - `--host codex`: AGENTS.md → `~/.codex/AGENTS.md`, skill 폴더 → `~/.agents/skills/`, `config.toml` 복사. (O5, O7)
   - `--host agy`: AGENTS.md → `~/.gemini/AGENTS.md`, skill 폴더 → `~/.gemini/config/skills/`. 훅 연결은 만들지 않는다(3-4). (AG)
   - 하네스 저장소 자체에는 `git config core.hooksPath .githooks`를 설정한다.
+  - 설치 위치에 링크가 아닌 파일·폴더가 이미 있으면 `~/.agent-harness-backup/<시각>/` 아래로 옮긴 뒤 연결한다. skill 폴더 안에 백업을 두면 그 백업도 skill로 로드될 수 있다. (D3)
+  - 고정 위치에 clone한 뒤 설치 스크립트에 `--host`로 도구를 고르는 방식은 gstack과 같다(`git clone ... ~/gstack && ./setup --host <도구>`). (R10)
 - **symlink로 연결하는 이유:** 사용 중에 고친 내용이 곧바로 `~/agent-harness`의 변경이 되므로, 그 저장소에서 commit·push만 하면 개선이 하네스 저장소에 남는다.
   - Claude Code와 Codex는 skill 폴더 하나하나를 symlink로 둘 수 있다. `~/.claude/skills` 폴더 자체를 symlink로 둘 수 있는지는 공식 문서에 없으므로 skill 폴더 단위로 연결한다. (D3, O5) `.claude/rules/`는 symlink를 공식 지원한다. (D2)
   - Claude Code의 Edit·Write는 symlink를 통해 쓰지 않고 대상 파일을 고치라고 안내한다. 그래서 하네스 수정은 `~/agent-harness`에서 연 세션에서 한다(4-3). (D2)
 - **복사하는 것:** `settings.json`, `config.toml`, 각 repo의 `.githooks/commit-msg`. Claude Code는 `/config`, `/model`로 바꾼 값을 설정 파일에 직접 쓴다. (D4) symlink로 두면 개인 설정 변경이 하네스 저장소에 섞이므로, 저장소에는 기준본을 두고 바꿀 때 기준본을 고친 뒤 다시 복사한다. 다시 복사하기 전에 `diff`로 Claude Code가 써 둔 값을 확인한다.
 - **어디에 반영할지:** 어느 프로젝트에서나 쓸 개선은 하네스 저장소에, 그 프로젝트에서만 맞는 내용(테스트 명령, repo의 deny 규칙)은 프로젝트 저장소에 커밋한다.
-- **plugin으로 만들지 않는다.** 공식 문서는 여러 repo에 같은 설정이 필요하면 plugin을 권한다(D5). 하지만 개인 범위(`~/.claude/skills`, `~/.claude/rules`, `~/.claude/settings.json`)에 두면 plugin 없이도 모든 repo에 적용되고(D6), 혼자 쓰는 이 구성은 개인 범위와 symlink로 충분하다.
+- **plugin으로 만들지 않는다.** 공식 문서는 여러 repo에 같은 설정이 필요하면 plugin을 권한다(D5). 하지만 개인 범위(`~/.claude/skills`, `~/.claude/rules`, `~/.claude/settings.json`)에 두면 plugin 없이도 모든 repo에 적용되고(D6), 혼자 쓰는 이 구성은 개인 범위와 symlink로 충분하다. 또 plugin manifest에는 권한·샌드박스·`env`·`autoCompactWindow`·`worktree` 같은 사용자 설정을 담는 필드가 없어, 이 설정들은 plugin으로 배포할 수 없다. (D25)
 - **지원 OS:** macOS, Linux, Windows(WSL2 포함). Windows는 native를 기준으로 한다(사용자 결정 2026-12-01). native Windows에는 샌드박스와 `/ship` watch가 없으므로, Windows에서는 deny 규칙과 auto 모드로 막고 `/ship`은 PR 열기와 리뷰까지만 쓴다. (D12, D16)
-  - 훅 스크립트는 bash로 쓰고 입력 JSON을 `jq`로 읽는다. 모든 OS에 `git`과 `jq`가 필요하다. skill 검사와 skill-creator 평가에는 Python과 PyYAML이 필요하다.
+  - 훅 스크립트는 bash로 쓰고 입력 JSON을 `jq`로 읽는다. 모든 OS에 `git`과 `jq`가 필요하다. skill 검사와 skill-creator 평가에는 Python과 PyYAML이 필요하다. Windows의 공식 권장 Python 명령은 `python`이고 `python3`는 권장하지 않으므로, `install.sh`와 pre-commit은 `python3`, `python` 순서로 `import yaml`이 실제로 되는 명령을 고른다. (G4)
   - 훅은 `args` 없는 shell form으로 `bash "$HOME/.claude/hooks/session-start.sh"`처럼 등록한다. shell form만 `$HOME` 같은 변수를 펼치고, Windows에서는 Git Bash가 실행한다(없으면 PowerShell). `bash`로 부르면 실행 권한 문제도 피한다. (D7)
   - 그래서 Windows에는 Git for Windows를 설치하고 같은 bash 스크립트를 쓴다. git 훅도 Git for Windows가 실행한다.
   - 샌드박스는 macOS, Linux, WSL2에서만 동작한다. Linux와 WSL2에는 `bubblewrap`과 `socat`이 필요하다. (D12)
   - 훅 스크립트와 git 훅은 LF 줄바꿈으로 고정하고(`.gitattributes`에 `*.sh text eol=lf` 등) 실행 권한을 준다(`chmod +x`, 저장소에는 `git update-index --chmod=+x`). Windows에서 CRLF로 바뀌면 bash 스크립트가 오류로 끝나고, `PreCompact` 훅이 종료 코드 2로 끝나면 compaction이 막힌다. 실행 권한이 없는 git 훅은 실행되지 않는다. (D7)
-  - Windows에서 Git Bash의 `ln -s`는 링크 대신 복사를 만든다. `install.sh`는 Windows에서 `cmd`의 `mklink /d <링크> <대상 폴더>`(파일은 `/d` 없이)를 부른다. 관리자 권한, "Create symbolic links" 권한, 개발자 모드 중 하나가 필요하다. (G2, D2)
+  - Windows에서 Git Bash의 `ln -s`는 링크 대신 복사를 만든다. `install.sh`는 Windows에서 `cmd`의 `mklink /d <링크> <대상 폴더>`(파일은 `/d` 없이)를 부른다. 관리자 권한, "Create symbolic links" 권한, 개발자 모드 중 하나가 필요하다. (G2, D2) Git Bash는 `/d`처럼 경로로 보이는 인자를 Windows 경로로 바꿀 수 있으므로 `MSYS2_ARG_CONV_EXCL='*'`로 변환을 끄고 부른다. (G5)
+  - Windows 동작은 `.github/workflows/windows-smoke.yml`이 GitHub Actions Windows runner에서 확인한다. 그 runner에서 `shell: bash`는 Git for Windows의 bash다. (G3) Claude Code 자체가 훅을 부르는 방식과 개발자 모드가 꺼진 컴퓨터의 symlink 권한은 이 워크플로로 확인하지 못한다.
   - 훅 스크립트는 프로세스를 적게 띄운다. Git Bash에서는 프로세스 생성이 느려, 훅 한 번에 프로세스를 약 130개 띄우던 공개 저장소의 훅이 7~12초 걸려 그 저장소가 둔 10초 timeout을 넘긴 일이 있었다. 공식 command 훅 기본 timeout은 600초다. (R5, D7)
 
 ---
@@ -123,6 +130,9 @@
   - "`## 작업 순서`의 각 항목은 그 항목을 확인할 테스트로 끝나고, 바뀌는 파일을 함께 적는다. 그 파일은 `## 바뀌는 파일`에도 있어야 한다."
   - "`## 작업 순서` 항목을 다 끝내면 그때 체크한다. 일부만 했으면 체크하지 않는다."
   - "구현이 plan과 달라지면 plan의 `## 바뀌는 파일`과 `## 결정·메모`를 같은 커밋에서 고친다."
+  - "plan mode에서 승인된 plan으로 구현을 시작하면, 먼저 그 plan을 `plan/<작업 이름>.md`로 저장하고 그 파일만 커밋한다."
+  - "구현은 `## 작업 순서` 항목마다 새 서브에이전트에 맡긴다. 바뀌는 파일이 겹치지 않고 서로 의존하지 않는 항목만 worktree 격리로 병렬로 돌린다. 항목이 끝나면 그 항목의 테스트를 다시 돌리고 체크한다."
+  - 마지막 두 줄은 3-2의 plan 승인 방식 때문에 둔다. 승인과 함께 컨텍스트를 비우면 구현 세션에 시작 문장을 줄 수 없고, 새 컨텍스트도 AGENTS.md는 읽는다. 원본은 `core/templates/project/AGENTS.md`다.
 - **멈춤 규칙:** 공통 지침(`core/AGENTS.md`)에 "같은 검사를 세 번 고쳐도 실패하면 더 고치지 않고 멈춘 뒤, 실패한 명령과 에러 원문, 시도한 방법을 사용자에게 보고한다"를 적는다. Claude Code 팀도 세 번 고쳐도 검사가 실패하면 멈추고 사람을 부른다. (A1)
 
 ### 3-2. 의도·spec·plan 파일
@@ -136,6 +146,8 @@
 - **spec.md:** 요구, 범위 밖인 것, 완료 기준, 검증 방법을 반드시 넣는다. intent와 내용이 다르면 승인된 spec을 따른다.
   - 명시된 결함은 91.5% 고쳤지만, 명시되지 않은 결함은 최대 약 36%만 스스로 예상했다. (P8)
 - **plan.md:** plan mode에서 spec을 주고 만든다. 바뀌는 파일, 작업 순서, 이를 증명할 테스트를 적고, 승인되면 커밋한다. 승인된 plan 없이는 구현하지 않는다. (S1)
+  - **승인과 구현 시작:** `~/.claude/settings.json`에 `"showClearContextOnPlanAccept": true`를 적고, plan을 승인할 때 "Yes, clear context and …"를 고른다. 이 선택은 plan을 승인하고 대화 컨텍스트를 비운 뒤 plan만으로 구현을 시작한다. 공식 문서는 planning이 컨텍스트를 많이 쓰기 때문에 이 선택지를 둔다고 한다. (D4) plan 승인 뒤 fresh 컨텍스트로 구현하는 방식은 공개 저장소(R9: 저장한 plan을 새 세션에서 실행, R12: plan 파일 저장 뒤 항목별 새 서브에이전트)와 공식 best practices(D1: 문서가 생기면 새 세션에서 구현)에도 있다.
+  - **plan 파일 저장:** plan mode는 plan을 `~/.claude/plans`에 쓰고, plan mode 안에서는 프로젝트 파일을 고치지 않는다. (D4, D10) 그래서 비워진 구현 세션이 첫 단계로 plan을 `plan/<작업 이름>.md`에 저장하고 커밋한다. 이 지시는 AGENTS.md 작업 문서 규칙에 있다(3-1). `plansDirectory`는 폴더만 정하고 파일 이름은 정하지 않아 쓰지 않는다. (D4)
   - 섹션 제목과 항목 형식은 3-1의 작업 문서 규칙을 따른다. commit-msg 훅과 `check-spec`이 이 형식을 읽는다. plan mode는 AGENTS.md를 읽으므로 처음부터 이 형식으로 쓴다.
   - **항목 크기:** 항목 하나는 자기 테스트로 확인할 수 있는 결과로 끝나는 가장 작은 단위다. 리뷰어가 한 항목은 거절하고 옆 항목은 승인할 수 있는 곳에서만 나누고, 설정·문서 같은 준비 단계는 그것이 필요한 항목에 합친다. (R12, R4, R13, T9) 크기 숫자 기준은 공식 문서·논문에 없다. 참고로 공개 저장소 한 곳은 바뀌는 파일이 5개 이상(L 크기)이면 나누라고 한다(R4). 사람은 승인할 때 항목마다 테스트가 있는지만 본다.
   - 체크되지 않은 첫 항목이 다음 할 일이다. 항목을 끝낼 때마다 체크하므로 진행 기록 파일을 따로 두지 않는다. (R6, R12)
@@ -162,7 +174,7 @@
 | `retro` | 끝난 세션을 보고 하네스 수정안을 제안한다. 적용은 사람이 승인 | 수동 | R10, P4, E2 |
 | `consult` | 다른 에이전트 CLI(`codex exec`, `agy -p`)를 헤드리스로 불러 intent·spec·plan 경로와 질문을 넘기고 결과를 보고한다. 기본 흐름에 넣지 않고 사용자가 이름으로 부를 때만 쓴다 | 수동 | R10, R11, O8 |
 
-- **`check-spec`의 판단은 작업 대화를 보지 않은 새 컨텍스트에서 한다.** 공식 문서도 spec 대조 리뷰를 서브에이전트에 맡기고 스타일은 건너뛰라고 한다. 같은 에이전트의 자기 검토는 원래 작업의 성공률을 낮췄다. (D1, P8, A1) Claude Code에서는 `SKILL.md` frontmatter에 `context: fork`를 적고(D3), 다른 도구에서는 새 세션에서 실행한다.
+- **`check-spec`의 판단은 작업 대화를 보지 않은 새 컨텍스트에서 한다.** 공식 문서도 spec 대조 리뷰를 서브에이전트에 맡기고 스타일은 건너뛰라고 한다. 같은 에이전트의 자기 검토는 원래 작업의 성공률을 낮췄다. (D1, P8, A1) Claude Code에서는 `SKILL.md` frontmatter에 `context: fork`와 `background: false`를 적고(D3), 다른 도구에서는 새 세션에서 실행한다. `context: fork` skill은 기본이 백그라운드 실행이라 결과가 다음 턴에 오므로, PR 전에 결과를 받으려면 기다리게 한다. (D3)
 - **`consult`를 기본 흐름에 넣지 않는 이유:** 같은 일을 다른 에이전트에 맡겨도 답이 나아지지 않고(D1), 리뷰어를 늘리면 버그 발견은 4.7% 늘고 비용은 5.55배가 됐다(B7). `codex exec`는 기본 read-only 샌드박스로 실행된다(O8). 리다이렉트나 `$(...)` 없이 부른다(3-5).
 - `spec` skill 설명에는 "작업이 여러 파일에 걸치거나 요구가 불분명하면 intent·spec 작성을 먼저 제안한다"는 조건을 적는다. 강제가 아니라 제안이다. (D1, S1)
 - **skill 본문은 도구 이름 없이 쓴다.** 특정 도구의 도구 이름·경로를 본문에 쓰면 다른 도구용 대응표나 문장 고치기가 필요해진다. 도구에만 있는 기능은 `check-spec` ①처럼 괄호 한 줄로만 적는다. (R13)
@@ -187,7 +199,7 @@
 | 훅 | 도구 | 위치 | 하는 일 | 근거 |
 |---|---|---|---|---|
 | `PostToolUse` (Edit·Write) 포매터 | Claude Code | repo `.claude/settings.json` | 수정한 파일에 포매터 실행. repo가 CI에서 포맷을 검사하고 몇 초 안에 끝날 때만 둔다 | D1 |
-| `PostToolUse` (Edit·Write) skill 검사 | Claude Code | `~/.claude/settings.json` → `check-skill.py --hook` | 수정한 파일이 `SKILL.md`면 검사하고, 위반이 있으면 종료 코드 2와 stderr로 Claude에게 알림 | D3, D7 |
+| `PostToolUse` (Edit·Write) skill 검사 | Claude Code | `~/.claude/settings.json` → `check-skill.py --hook` | 수정한 파일이 `SKILL.md`면 검사하고, 위반이 있으면 종료 코드 2와 stderr로 Claude에게 알림. 핸들러 두 개에 `if: "Edit(//**/SKILL.md)"`, `if: "Write(//**/SKILL.md)"`를 걸어 SKILL.md일 때만 프로세스를 띄움 | D3, D7, D14 |
 | `Stop` | Claude Code | repo `.claude/settings.json` | 몇 초 안에 끝나는 검사(타입체크·린트)만 실행. 실패하면 종료 코드 2로 종료를 막음. 그런 검사가 있는 repo만 | D1, A1, T2 |
 | `PreCompact` | Claude Code | `~/.claude/settings.json` → `pre-compact.sh` | 출력이 compaction 요약의 지시가 됨. 요약에 남길 항목을 지정 | D7, A7, A8, O3, P2, P3 |
 | `SessionStart` (`compact`) | Claude Code, Codex | `~/.claude/settings.json`, `~/.codex/config.toml` `[hooks]` → `session-start.sh` | 지금 작업의 intent 전문과 spec·plan 경로, 최근 커밋을 다시 넣음 | D7, D14, O6, P2, P4 |
@@ -202,6 +214,8 @@
   - Codex는 모델에 보이는 훅 출력을 기본 약 2,500토큰에서 자르고, 넘는 내용은 파일에 저장한 뒤 경로와 미리보기를 넣는다. (O6) intent는 짧게 쓰는 문서라 이 한도를 조정하지 않는다.
   - Codex의 `PreCompact`는 stdout을 쓰지 않으므로 요약 지시 훅은 Codex에서 효과가 없다. (O6) Windows에서는 `commandWindows`로 실행 명령을 따로 적을 수 있다.
 - **훅 스크립트는 입력 JSON의 `cwd`에서 git을 실행한다.** 훅의 실행 위치는 worktree를 따라가지 않고, 입력 JSON의 `cwd`만 Claude가 작업 중인 폴더를 따라간다. (D15)
+- **훅 `if` 조건:** `if`는 권한 규칙 문법으로 쓰고 규칙 하나만 담는다. Edit과 Write를 모두 걸려면 핸들러를 둘로 나눈다. `if`가 맞지 않으면 스크립트를 띄우지 않아 프로세스 생성 비용을 피한다. 경로의 `//`는 현재 폴더 밖까지 포함하는 절대 경로 패턴이다. 훅 문서에 `//` 예시는 없어 첫 사용 때 SKILL.md를 Edit과 Write로 한 번씩 고쳐 확인한다. (D7, D14, D11)
+- **`.last-audit`은 CR을 지우고 읽는다.** Windows 편집기가 CRLF로 저장하면 모델 이름 비교가 맞지 않아 알림이 매일 뜬다. `.gitattributes`로도 LF를 고정한다.
 - **오래 걸리는 테스트를 매번 강제하지 않는다.**
   - 과도한 필수 검증이 비용 증가의 가장 큰 원인이었다. (B3)
   - "마무리 전 lint 실행" 한 줄은 성공률은 그대로인데 시간을 88초에서 156초로 늘렸다. (P4)
@@ -221,7 +235,7 @@
 - **`SessionStart` (`compact`) 훅 (`session-start.sh`):**
   - 공식 훅 가이드는 compaction에서 세부 사항을 잃을 수 있으므로 `compact` matcher를 건 `SessionStart` 훅으로 핵심 컨텍스트를 다시 넣으라고 안내한다. 매 세션 넣을 내용은 훅이 아니라 CLAUDE.md로 넣는다. (D14) 그래서 문서 재주입은 `compact`에서만 한다.
   - 훅은 대화를 이해하지 못하므로 "직전 작업"을 스스로 판단할 수 없다. 작업 이름 규칙으로 문서를 찾는다. 포인터 파일 방식은 같은 폴더에서 세션이 여럿일 때 compaction 뒤 다른 작업의 plan으로 바뀌는 문제가 공개 저장소에서 보고됐다. (R5)
-  - 넣는 것: intent 전문, spec·plan 경로, `git log --oneline -5`. intent가 15,000바이트를 넘으면 전문 대신 경로만 넣는다. Claude Code 훅 출력은 10,000자를 넘으면 경로와 앞 2,000자 미리보기만 들어간다. (D7)
+  - 넣는 것: intent 전문, spec·plan 경로, `git log --oneline -5`. intent가 9,000자를 넘으면 전문 대신 경로만 넣는다. Claude Code 훅 출력은 10,000자를 넘으면 파일로 저장되고 경로와 미리보기만 들어가므로, 머리말과 커밋 목록 몫을 빼고 9,000자로 둔다. 글자 수는 UTF-8 기준(`wc -m`)으로 센다. (D7)
   - 다음 경우에는 아무것도 출력하지 않는다: git 저장소가 아님, `intent/` 폴더가 없음, detached HEAD, 기본 브랜치에서 맞는 intent가 없음. 기본 브랜치가 아닌데 맞는 파일이 없으면 한 줄만 출력한다.
   - plan mode의 plan은 compaction 뒤 Claude Code가 다시 넣는다. 그래서 출력 문장에 "plan mode 초안과 커밋된 plan이 다르면 커밋된 plan이 기준이다"를 적는다.
   - 아무 지침도 가리키지 않은 파일은 한 번도 쓰이지 않았다. (P4) 그래서 문서가 디스크에 있어도 위치를 알려 주는 단계가 필요하다.
@@ -236,15 +250,18 @@
   - 파일 목록 밖의 계획 변경(접근 방식, 순서, 결정)은 훅이 잡지 못한다. 그 부분은 `check-spec`과 PR 리뷰에서 확인한다.
 - **넣지 않는 훅:** 사용자 메시지를 기록하는 `UserPromptSubmit` 훅. 대화 중 바뀐 결정은 plan.md에 들어간다. repo 설정의 Bash용 `PreToolUse`·`PermissionRequest` 훅. 있으면 `/ship` watch가 시작되지 않는다. (D16)
 
-**스크립트** (임시 저장소에서 아래 경우를 실행해 확인했다. 원본: `harness-draft/`)
+**스크립트** (임시 저장소에서 아래 경우를 실행해 확인했다. 원본: 하네스 저장소 `core/`)
 - `commit-msg`: 새 plan 통과, 목록 안 파일·`## 테스트` 파일·폴더 항목·lock 파일 통과, 목록 밖 한글 파일 observe 경고, 체크박스만 바뀐 plan과 목록 밖 파일은 경고, `## 바뀌는 파일`·`## 결정·메모`를 고치면 통과, enforce 차단, 이유 적으면 통과, 연속 두 번 차단 뒤 통과, 목록 안 파일 삭제 통과, merge 커밋 통과, detached HEAD 통과, 모드 미설정 시 observe, worktree를 지워도 기록이 남음
-- `session-start.sh`: 하위 폴더에서 시작해도 문서를 찾음, git 저장소가 아니면 출력 없음, 기본 브랜치에서 출력 없음, `worktree-feat/login` → `feat-login`, startup 알림 하루 한 번
+- `session-start.sh`: 하위 폴더에서 시작해도 문서를 찾음, git 저장소가 아니면 출력 없음, 기본 브랜치에서 출력 없음, `worktree-feat/login` → `feat-login`, startup 알림 하루 한 번, CRLF로 저장된 `.last-audit`에서도 모델 비교가 맞음, 한글 5,000자 intent는 전문·9,500자는 경로만
+- `install.sh`: 세 도구 설치, 다시 실행해도 백업이 생기지 않음, 기존 실제 폴더는 `~/.agent-harness-backup/`으로 백업, `--host` 값이 없으면 사용법을 출력하고 끝남
+- `run-skill-eval.sh`: 가짜 `claude`로 다섯 skill의 scaffold·with/without 실행·`summary.md` 생성 확인
 - `pre-compact.sh`: 문서가 있을 때만 경로 문장 출력
 - `check-skill.py`: 올바른 skill 통과, 이름 형식·꺾쇠·1,536자 초과 실패, 500줄 이상 경고만, `--hook`에서 SKILL.md가 아니면 조용히 통과, 위반이면 종료 코드 2. `pre-commit`: 올바른 skill 커밋 통과, 위반 skill 커밋 차단
 
 ```bash
 #!/usr/bin/env bash
 # core/hooks/session-start.sh — SessionStart (Claude Code matcher: startup|compact, Codex: compact)
+# compact: 지금 작업의 intent 전문과 문서 경로, 최근 커밋을 다시 넣는다 / startup: 하네스 점검 시점을 하루 한 번 알린다
 input=$(cat)
 field() { printf '%s' "$input" | jq -r "$1 // empty" 2>/dev/null; }
 src=$(field .source); cwd=$(field .cwd); [ -n "$cwd" ] || cwd=$PWD
@@ -261,7 +278,8 @@ if [ "$src" = compact ]; then
     echo "현재 브랜치에 맞는 intent 파일이 없다. 작업 문서는 intent/ 아래에 있다."; exit 0
   fi
   echo "현재 작업의 intent는 intent/$slug.md, spec은 spec/$slug.md, plan은 plan/$slug.md 이다. 두 문서가 다르면 승인된 spec이 우선이고, plan mode 초안과 커밋된 plan이 다르면 커밋된 plan이 기준이다."
-  if [ "$(wc -c < "$f")" -le 15000 ]; then echo "--- intent/$slug.md ---"; cat "$f"
+  n=$(LC_ALL=C.UTF-8 wc -m < "$f" 2>/dev/null) || n=$(wc -c < "$f")         # 훅 출력 한도 10,000자에서 머리말·커밋 몫을 뺀 값
+  if [ "$n" -le 9000 ]; then echo "--- intent/$slug.md ---"; cat "$f"
   else echo "intent 파일이 길어 경로만 넣었다."; fi
   echo "--- 최근 커밋 ---"; git -C "$root" log --oneline -5
   exit 0
@@ -271,8 +289,8 @@ if [ "$src" = startup ]; then
   audit="$HOME/agent-harness/.last-audit"; stamp="$HOME/agent-harness/.audit-notified"
   [ -f "$audit" ] || exit 0
   today=$(date +%F); [ "$(cat "$stamp" 2>/dev/null)" = "$today" ] && exit 0  # 하루 한 번만 알림
-  last=$(head -n1 "$audit"); model=$(field .model); due=""
-  if [ -n "$model" ] && ! tail -n +2 "$audit" | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
+  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""
+  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
   ts=$(date -d "$last" +%s 2>/dev/null || date -j -f %F "$last" +%s 2>/dev/null) || exit 0
   days=$(( ($(date +%s) - ts) / 86400 ))
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
@@ -338,7 +356,7 @@ echo "계획과 무관한 변경이면 커밋 메시지에 'plan-unchanged: <이
 exit 1
 ```
 
-`check-skill.py`와 하네스 저장소 `pre-commit`은 `harness-draft/check-skill.py`, `harness-draft/pre-commit-harness`에 있다.
+`check-skill.py`, `run-skill-eval.sh`와 하네스 저장소 `pre-commit`은 하네스 저장소의 `core/scripts/`, `.githooks/pre-commit`에 있다.
 
 ### 3-5. 권한·샌드박스
 - **auto 모드를 항상 쓴다.**
@@ -363,6 +381,7 @@ exit 1
   - 막힌 동작은 `/permissions`의 Recently blocked에서 확인하고 승인한다. 3번 연속 또는 합계 20번 막히면 auto 모드가 멈추고 다시 승인을 묻는다. (D1, D10)
   - `/auto-mode-setup`으로 `autoMode.environment` 초안을 만들거나 `autoMode.allow`에 문장으로 적는다. 목록마다 `"$defaults"`를 남긴다. `autoMode`는 `~/.claude/settings.json`에 둔다. (D11)
 - **"다시 묻지 않기"로 넓은 허용 규칙을 쌓지 않는다.** repo에 심어 둔 내용 때문에 에이전트가 넓은 허용 규칙을 요청한 경우가 58%였고, 승인 뒤 공격 목표가 몰래 성공한 경우가 81%였다. (P10) 명령 문자열만 보고 승인하는 방식은 스크립트 안의 위험을 놓쳤다. (P11) `settings.local.json`은 커밋하지 않는다. (C2)
+- **fork 모드를 끈다.** `~/.claude/settings.json`의 `env`에 `"CLAUDE_CODE_FORK_SUBAGENT": "0"`을 적는다. fork 모드는 기본으로 켜져 있고, Claude가 스스로 띄우는 fork는 대화 전체를 물려받으므로 항목별 fresh 컨텍스트가 되지 않는다. fork 모드가 켜져 있으면 대화형 세션에서 Claude가 서브에이전트를 기다릴 수 없어, 항목을 하나씩 맡기고 결과를 확인하는 순차 구현과 맞지 않는다. (D19)
 - **Codex:** 다른 에이전트는 헤드리스로만 부르므로, 헤드리스 호출은 `codex exec`의 기본 read-only 샌드박스를 그대로 쓴다. (O8) 사용자가 Codex를 직접 열 때를 위해 `~/.codex/config.toml`에 `approval_policy = "on-request"`, `approvals_reviewer = "auto_review"`를 둔다. (O2)
 
 ### 3-6. 컨텍스트 운영
@@ -370,7 +389,7 @@ exit 1
   - `~/.claude/settings.json`에 `"worktree": { "baseRef": "head" }`를 적는다. 공식 문서는 진행 중인 작업을 다뤄야 하는 서브에이전트를 격리할 때 `"head"`를 쓰라고 하고, 서브에이전트 worktree도 같은 기준을 쓴다. 그래서 `claude -w`도 현재 로컬 HEAD에서 갈라진다. (D15)
   - `claude -w`는 기본 브랜치를 최신으로 맞춘 main checkout에서 실행한다. 이미 있는 로컬 브랜치에서 이어 갈 때는 `git worktree add <경로> <브랜치>`로 직접 만든다. (D15)
   - `claude`는 worktree 루트에서 시작한다. 샌드박스를 켠 채 하위 폴더에서 시작하면 `git commit`이 `index.lock` 오류로 실패한다. (D15)
-- **단계가 바뀔 때는 새 세션으로 시작한다.** spec이 승인된 뒤와 plan이 승인된 뒤에는 `/clear`(또는 새 세션)로 비우고 "`plan/<작업 이름>.md`를 읽고 이어서 진행"으로 시작한다. 공식 문서는 SPEC 파일이 생기면 새 세션에서 구현을 시작하라고 한다. (D1) 요약만으로 이어 간 작업은 성공하던 작업의 5~64%가 망가졌다. (P3) 관련 없는 작업으로 넘어갈 때도 `/clear`로 비운다. (D1, T7)
+- **단계가 바뀔 때는 새 컨텍스트로 시작한다.** spec이 승인된 뒤에는 `/clear`(또는 새 세션)로 비우고 plan mode로 시작한다. plan이 승인될 때는 "Yes, clear context and …"로 컨텍스트를 비운다(3-2). 이어 가는 세션은 "`plan/<작업 이름>.md`를 읽고 이어서 진행"으로 시작한다. 공식 문서는 SPEC 파일이 생기면 새 세션에서 구현을 시작하라고 한다. (D1) 요약만으로 이어 간 작업은 성공하던 작업의 5~64%가 망가졌다. (P3) 관련 없는 작업으로 넘어갈 때도 `/clear`로 비운다. (D1, T7)
 - **구현: 지휘 세션과 항목별 서브에이전트.** 구현 세션은 plan의 `## 작업 순서` 항목을 하나씩 새 서브에이전트에 맡긴다. 서브에이전트는 자기 컨텍스트에서 구현하고 짧은 결과를 돌려준다. 구현 세션에는 항목별 요약만 쌓인다. (D1, D19, R12)
   - **확인과 체크는 구현 세션이 한다.** 돌아온 항목의 테스트를 구현 세션이 직접 다시 돌린 뒤 plan을 체크한다. 작업 보고의 37%에 사실과 다른 주장이 있었다. (B6) plan.md는 구현 세션만 고친다.
   - **기본은 순차로 실행한다.** 같은 코드를 건드리는 작업을 병렬로 돌리면 성공률이 62%에서 16%로 떨어졌고, 순차로 돌리거나 미리 담당 범위를 정해 주면 상당 부분 회복됐다. (P12) Claude Code를 동시 실행하면 짧은 과제(SWE-Verified 59.0 대 83.0)와 RepoZero(26.7 대 42.7)에서 나빴고, 긴 과제(NL2Repo 65.4 대 57.7)에서만 나았다. 저자들은 동시 실행을 선택적으로 켜라고 한다. (P13) 공개 저장소 한 곳은 구현 서브에이전트를 병렬로 보내지 말라고 한다. (R12)
@@ -379,10 +398,7 @@ exit 1
     - 병렬 서브에이전트에는 `isolation: worktree`를 준다. 넘기기 전에 plan과 앞 항목의 결과를 커밋한다. `"head"` 기준 worktree는 커밋된 상태만 가져간다. (D15, D19)
     - 합치는 순서: 서브에이전트가 자기 worktree 브랜치에 커밋 → 구현 세션이 충돌을 확인하고 `git merge --no-ff` → 항목 테스트 재실행 → plan 체크 → worktree와 브랜치 제거. 변경이 남은 worktree는 자동으로 지워지지 않는다. (R11, D15)
   - **`/goal`은 사람이 지켜보지 않는 긴 구현에서만 쓴다.** `/goal <spec의 완료 기준, 같은 검사가 세 번 실패하면 멈추고 보고>`처럼 멈춤 조항을 함께 적는다. 지켜보는 세션에서는 Claude가 계속 진행하므로 필요 없다. 평가 모델은 대화에 드러난 것만 보고, `/clear`를 하면 goal도 지워진다. (D1, D18)
-  - 구현 세션은 다음처럼 한 번 시작한다. 이 문장은 AGENTS.md 규칙이 아니라 시작 문장이다.
-    ```text
-    plan/<작업 이름>.md를 읽고, 작업 순서 항목마다 새 서브에이전트에 맡겨 구현한다. 바뀌는 파일이 겹치지 않고 서로 의존하지 않는 항목만 worktree 격리로 병렬로 돌린다. 항목이 끝나면 테스트를 다시 돌리고 체크한다.
-    ```
+  - 구현 방식(항목별 새 서브에이전트, 조건부 병렬, 항목 테스트 재실행)은 AGENTS.md 작업 문서 규칙에 적는다(3-1). plan 승인 때 컨텍스트를 비우면 시작 문장을 줄 수 없기 때문이다. 서브에이전트가 fork가 아닌 새 컨텍스트로 뜨도록 fork 모드를 끈다(3-5).
 - **잘못된 방향으로 갔을 때:** 계속 고쳐 나가지 말고 `/rewind`로 되돌린다. (T1) 같은 것을 두 번 교정해도 틀리면 세 번째 교정 대신 `/clear` 뒤 배운 점을 담은 새 프롬프트로 시작한다. (D1)
 - **의도와 결정은 문서를 기준으로 한다.** 의도·제약은 intent·spec에, 결정과 진행은 plan.md에 두고 compaction 뒤에는 그 문서를 다시 읽게 한다. (S1, P2)
   - compaction 직전: `PreCompact` 훅이 요약에 남길 항목을 지정한다. (3-4)
@@ -451,7 +467,7 @@ exit 1
 - **넣지 않는 것:** 대시보드, 매 세션 자동 학습 훅. 가벼운 공개 저장소들은 개선 루프를 손으로 부르는 skill로 돌린다. (R8, R10)
 
 ### 4-3. 기록과 반영
-- **`HARNESS_CHANGELOG.md`:** 하네스를 고칠 때마다 한 줄 남긴다. `retro`나 에이전트가 초안을 제안하고 사용자가 승인한다. "결과" 칸은 몇 번 써 본 뒤 채운다. (E1, G1)
+- **`HARNESS_CHANGELOG.md`:** 하네스를 써 본 뒤 고칠 때마다 한 줄 남긴다. 하네스를 처음 만드는 단계의 변경은 이 구성안 본문과 7장, 커밋 메시지에 남긴다. `retro`나 에이전트가 초안을 제안하고 사용자가 승인한다. "결과" 칸은 몇 번 써 본 뒤 채운다. (E1, G1)
   ```text
   2026-12-03 | check-spec skill에 "실행한 명령과 결과를 붙인다" 추가 | 이유: 완료 보고에 근거가 없었음 | 예상: 근거 없는 완료 보고 감소 | 결과: 3개 세션에서 모두 명령 첨부됨 | 모델: claude-opus-5-5
   ```
@@ -467,9 +483,11 @@ exit 1
 - **skill 평가:**
   - 도구: 공식 skill-creator plugin(`/plugin install skill-creator@claude-plugins-official`). 케이스는 각 skill 폴더의 `evals/evals.json`, 작업 결과는 skill 폴더 옆 `<이름>-workspace/`(gitignore)에 쌓인다. skill이 있을 때와 없을 때의 통과율·시간·토큰을 비교한다. (D3, R8) Python과 `claude` CLI가 필요하다.
   - skill을 만들 때 현실적인 테스트 프롬프트 2~3개를 함께 쓴다. 결과가 주관적인 `retro`·`handoff`는 케이스 1~2개로 가볍게 둔다. (R8)
+  - **git 상태가 필요한 skill:** `check-spec`은 브랜치 이름과 `git diff`를, `handoff`·`consult`는 브랜치 이름을 입력으로 쓴다. skill-creator 형식에는 입력 파일(`files`)만 있고 git 상태를 준비하는 방법이 없다. (R8) 그래서 케이스마다 `evals/scaffold/<id>.sh`가 임시 git 저장소에 브랜치·작업 문서·커밋을 만들고, `core/scripts/run-skill-eval.sh`가 그 폴더에서 `claude -p`를 skill이 있을 때와 없을 때 한 번씩 실행해 결과를 남긴다. 실행 전 셋업 스크립트로 저장소를 만드는 방식은 공식 문서(D8 `scaffold_script`, E1 `git init` 뒤 실행), 평가 프레임워크(R15), 벤치마크(R16, R17), 공개 저장소(R10, R12)가 공통으로 쓴다. 판정은 사람이 `summary.md`의 기대 항목을 보고 한다.
   - **skill을 고치는 동안:** 로컬에서 skill-creator로 반복한다. skill을 고칠 때마다 테스트 케이스 전부를 다시 돌리고 사람이 결과를 검토한다. (D3, R8) 실제로 실패를 만날 때마다 케이스를 늘린다. (E1)
-  - **하네스 저장소에 PR을 올릴 때와 정기 실행(모델 변경·한 달에 한 번):** GitHub Actions(`skill-eval.yml`)에서 바뀐 skill만 eval한다. 인증은 로컬에서 `claude setup-token`으로 만든 1년짜리 OAuth 토큰을 `CLAUDE_CODE_OAUTH_TOKEN` 시크릿으로 둔다(구독 사용량을 씀). (D9, D23) PR과 정기 실행에서 바뀐 skill을 eval하는 방식은 공개 저장소에서도 쓴다. (R10, R5, R9)
-    - skill-creator의 품질 eval은 대화하며 사람이 검토하는 흐름이라 통과·실패를 종료 코드로 돌려주지 않는다. 그래서 CI eval은 PR을 막지 않고 결과를 artifact로 보고만 한다.
+  - **하네스 저장소에 PR을 올릴 때와 정기 실행(모델 변경·한 달에 한 번):** GitHub Actions(`skill-eval.yml`)에서 바뀐 skill만 `run-skill-eval.sh`로 eval한다. Claude Code는 공식 npm 패키지로 설치한다. (D24) 인증은 로컬에서 `claude setup-token`으로 만든 1년짜리 OAuth 토큰을 `CLAUDE_CODE_OAUTH_TOKEN` 시크릿으로 둔다(구독 사용량을 씀). (D9, D23) PR과 정기 실행에서 바뀐 skill을 eval하는 방식은 공개 저장소에서도 쓴다. (R10, R5, R9)
+    - skill-creator의 품질 eval은 대화하며 사람이 검토하는 흐름이라 통과·실패를 종료 코드로 돌려주지 않는다. `run-skill-eval.sh`도 판정하지 않는다. 그래서 CI eval은 PR을 막지 않고 결과를 artifact로 보고만 한다.
+    - 워크플로는 저장소 변수 `SKILL_EVAL_ENABLED`가 `true`일 때만 실행한다. job의 `if`에 설정 변수를 쓰는 방식은 GitHub 공식 문서 예시와 같다. (G3)
     - 워크플로를 만들기 전에 로컬에서 `claude -p` 헤드리스 실행이 사람 입력 없이 끝나는지 먼저 확인한다.
     - `--bare`를 쓰지 않는다. bare 모드는 구독 로그인을 쓰지 않는다. `--max-turns`로 상한을 둔다. (D9)
     - 이 토큰은 만든 사람의 구독에 묶이고, 시크릿을 지워도 토큰 자체는 유효하다. 개인 저장소 하나에서만 쓴다. (D9)
@@ -500,20 +518,21 @@ exit 1
 
 ## 6. 적용 순서
 1. `agent-harness` 저장소를 만들어 `~/agent-harness`에 clone한다. OS별 준비물을 설치한다(모든 OS: `git`, `jq`, Python·PyYAML / Linux·WSL2: `bubblewrap`, `socat` / Windows: Git for Windows). `install.sh --host claude`(필요하면 `codex`, `agy`도)를 실행한다. 하네스 저장소에 `git config core.hooksPath .githooks`를 설정한다.
-2. `~/.claude/settings.json`에 auto 모드 기본값, deny 규칙, 샌드박스(OS에 맞는 `failIfUnavailable`, `allowUnsandboxedCommands: false`), `autoCompactWindow: 500000`, `worktree.baseRef: "head"`, 훅(`PreCompact`, `SessionStart` `startup|compact`, `PostToolUse` skill 검사)을 shell form으로 적는다. `~/.codex/config.toml`에 승인 정책과 `[hooks]` `SessionStart`를 적고 Codex `/hooks`에서 신뢰한다. `~/agent-harness/.last-audit`에 오늘 날짜와 지금 쓰는 모델 식별자를 적는다. `/compact`를 한 번 실행해 두 훅이 동작하는지, `/context all`로 지침이 로드되는지 확인한다.
-3. 대상 repo 하나(원격과 CI가 있는 repo)에 AGENTS.md(+CLAUDE.md 한 줄, 작업 문서 규칙), deny 규칙, 조건부 포매터 훅, 조건부 Stop 훅, `.githooks/commit-msg`(실행 권한), `.gitattributes`, `.worktreeinclude`를 넣고, `.gitignore`에 `.claude/worktrees/`, `CLAUDE.local.md`, `.claude/settings.local.json`을 넣는다. 샌드박스 안에서 빌드와 테스트가 도는지, PR마다 테스트를 돌리는 CI와 필수 status check branch rule이 있는지, auto-merge가 꺼져 있는지 확인한다. 포매터·Stop 훅은 몇 초 안에 끝날 때만 둔다.
+2. `~/.claude/settings.json`에 auto 모드 기본값, deny 규칙, 샌드박스(OS에 맞는 `failIfUnavailable`, `allowUnsandboxedCommands: false`), `autoCompactWindow: 500000`, `worktree.baseRef: "head"`, `env`의 `CLAUDE_CODE_FORK_SUBAGENT: "0"`, `showClearContextOnPlanAccept: true`, 훅(`PreCompact`, `SessionStart` `startup|compact`, `PostToolUse` skill 검사)을 shell form으로 적는다. `~/.codex/config.toml`에 승인 정책과 `[hooks]` `SessionStart`를 적고 Codex `/hooks`에서 신뢰한다. `~/agent-harness/.last-audit`에 오늘 날짜와 지금 쓰는 모델 식별자를 적는다. `/compact`를 한 번 실행해 두 훅이 동작하는지, `/context all`로 지침이 로드되는지 확인한다.
+3. 대상 repo 하나(원격과 CI가 있는 repo)에 AGENTS.md(+CLAUDE.md 한 줄, 작업 문서 규칙), deny 규칙, 조건부 포매터 훅, 조건부 Stop 훅, `.githooks/commit-msg`(실행 권한), `.gitattributes`, `.worktreeinclude`를 넣고, `.gitignore`에 `.claude/worktrees/`, `CLAUDE.local.md`, `.claude/settings.local.json`을 넣는다. 샌드박스 안에서 빌드와 테스트가 도는지, PR마다 테스트를 돌리는 CI와 필수 status check branch rule이 있는지, auto-merge가 꺼져 있는지 확인한다. 포매터·Stop 훅은 몇 초 안에 끝날 때만 둔다. 기본 브랜치가 `main`이 아니면 `git remote set-head origin -a`로 `origin/HEAD`를 맞춘다. 훅과 `check-spec`이 `origin/HEAD`가 없으면 `main`을 기본 브랜치로 본다.
 4. 3단계 변경을 직접 커밋한다(규칙 파일은 `/ship`이 커밋하지 않는다). `git config core.hooksPath .githooks`는 사용자가 터미널에서 직접 실행한다. 샌드박스 안에서는 `.git/config`에 쓰지 못할 수 있다.
 5. 구성 요소를 한 번에 모두 만든다: skill 5개(`spec`, `check-spec`, `handoff`, `retro`, `consult`)와 수동 skill의 `agents/openai.yaml`, skill별 `evals/evals.json`, `check-skill.py`와 하네스 저장소 pre-commit, `skill-eval.yml`(로컬 헤드리스 확인 뒤), `harness-evals/` 폴더. 구성 요소는 동작 방식만 다르다.
    - 설치하면 바로 계속 동작하는 것: 지침 파일, Claude Code 훅, Codex `SessionStart` 훅, commit-msg 훅(observe), 하네스 pre-commit, auto 모드·deny·샌드박스
    - 필요할 때 부르는 것: skill 5개, skill eval, 하네스 평가
    - 설정 하나로 켜는 것: commit-msg 훅의 enforce 모드(`git config harness.planSync enforce`). observe 기록으로 잘못 잡는 경우가 없는지 확인한 뒤 켠다. (A1)
-6. 다 만든 하네스로 작업 하나를 끝까지 진행하며 사용 확인을 한다: main checkout을 최신으로 맞춤 → `claude -w <이름>` → `spec`(intent·spec) → 승인 뒤 새 세션에서 plan mode(plan.md) → 승인 뒤 새 세션에서 구현(지휘 세션 + 항목별 서브에이전트) → `check-spec` → `/ship` → 사람이 merge → 작업 문서를 `archive/`로. 진행하면서 다음을 확인한다.
+6. 다 만든 하네스로 작업 하나를 끝까지 진행하며 사용 확인을 한다: main checkout을 최신으로 맞춤 → `claude -w <이름>` → `spec`(intent·spec) → 승인 뒤 새 세션에서 plan mode(plan.md) → "Yes, clear context and …"로 승인하면 비워진 컨텍스트에서 plan 저장·커밋 뒤 구현(지휘 세션 + 항목별 서브에이전트) → `check-spec` → `/ship` → 사람이 merge → 작업 문서를 `archive/`로. 진행하면서 다음을 확인한다.
    - compaction 뒤에도 intent가 유지되는가
    - plan이 정한 형식으로 쓰이고, 항목마다 테스트가 있으며, commit-msg 경고와 기록이 제대로 남는가
    - 병렬 항목이 worktree에서 앞 항목 결과를 보고, merge가 순서대로 되는가
    - `check-spec`이 새 컨텍스트에서 실행한 명령과 결과를 근거로 붙이는가
    - `/ship` watch가 시작되는가
-   - `consult`가 샌드박스 설정으로 `codex exec`·`agy -p`를 부를 수 있는가
+   - `consult`가 샌드박스 설정으로 `codex exec`·`agy -p`를 부를 수 있는가(macOS·Linux)
+   - plan을 "Yes, clear context and …"로 승인한 뒤 구현 모드로 넘어가고, 서브에이전트가 fork가 아닌 새 컨텍스트로 뜨는가
    - 사람이 몇 번 끼어들었는가
 7. 사용 확인에서 걸리는 점은 `HARNESS_CHANGELOG.md`에 남기고, 4장의 시점에만 하네스를 고친다.
 
@@ -541,10 +560,14 @@ exit 1
 | PR 단계 | 공식 `/ship`은 PR, 리뷰, watch를 맡고 merge는 사람이 한다(D16, A9) | Claude Code는 `check-spec` → `/ship`. 다른 도구는 `gh pr create` | watch를 막는 설정을 두지 않기, 필수 검사는 CI에(D16) |
 | 서브에이전트를 얼마나 쓸지 | 무거운 하네스는 역할 에이전트를 수십 개 둔다(R9, R11). 공식 문서는 Claude가 스스로 위임한다고 한다(D1). 서브에이전트는 입출력이 분명한 작업에서만 도움이 됐다(B10) | 역할 에이전트를 만들지 않는다. 구현 항목 위임은 시작 문장으로 | plan 항목은 입출력(파일·테스트)이 분명해 B10의 조건에 맞는다 |
 | auto memory | auto memory는 강제되지 않는 컨텍스트이고 그 컴퓨터에만 남는다(D2) | 켜 둔다. 지켜야 하는 규칙은 AGENTS.md에 적는다 | `/memory`로 적힌 내용 확인, 틀린 것은 삭제(D2) |
-| 하네스를 얼마나 갖출지 | 공식 문서는 기본값을 믿고 비용이 드러날 때만 바꾸라고 한다(D1). 맞는 하네스는 모델과 작업마다 다르다(P9) | skill 5개, Claude Code 훅 4종(`PostToolUse` 2개, `Stop`, `PreCompact`, `SessionStart`), git 훅 2개(`commit-msg`, 하네스 저장소 `pre-commit`), 스크립트 5개(`session-start.sh`, `pre-compact.sh`, `commit-msg`, `check-skill.py`, `pre-commit`)로 시작한다. 같은 실패가 반복될 때만 하나씩 더한다 | 더할 때마다 `HARNESS_CHANGELOG.md`에 기록(E1, G1). 한 달에 한 번 안 쓰는 것 빼기(T3, E3) |
+| 하네스를 얼마나 갖출지 | 공식 문서는 기본값을 믿고 비용이 드러날 때만 바꾸라고 한다(D1). 맞는 하네스는 모델과 작업마다 다르다(P9) | skill 5개, Claude Code 훅 4종(`PostToolUse` 2개, `Stop`, `PreCompact`, `SessionStart`), git 훅 2개(`commit-msg`, 하네스 저장소 `pre-commit`), 스크립트 6개(`session-start.sh`, `pre-compact.sh`, `commit-msg`, `check-skill.py`, `pre-commit`, `run-skill-eval.sh`)로 시작한다. 같은 실패가 반복될 때만 하나씩 더한다 | 더할 때마다 `HARNESS_CHANGELOG.md`에 기록(E1, G1). 한 달에 한 번 안 쓰는 것 빼기(T3, E3) |
 | 개인 설정 배포 방식 | 공식 문서는 skill 폴더와 rules의 symlink를 지원한다(D2, D3, O5). plugin은 여러 repo에 같은 설정이 필요할 때 권한다(D5) | 핵심층은 symlink, 연결층 설정은 복사. 개인 범위로 충분하므로 plugin으로 만들지 않는다 | 설정 복사 전 `diff`(D4). Windows는 `mklink`(G2) |
 | 개선 루프를 언제 돌릴지 | 공식 도구는 손으로 실행한다(D2, D3, R10). 회사 실무와 연구는 감지·제안을 자동화하고 적용은 사람이 리뷰한다(O4, B2, E2, E3). 자동 적용은 사례에 과하게 맞춰질 수 있다(P4, L1) | 점검과 적용은 손으로, 시점 알림만 자동으로 한다 | 완료 기준을 모두 통과하면 `check-spec`이 `retro`를 권함. `SessionStart`(`startup`) 훅이 하루 한 번 알림(D7, R5) |
 | 지원 OS | 샌드박스는 macOS·Linux·WSL2에서만, Windows 훅은 Git Bash로 실행(D7, D12). native Windows는 `/ship` watch 없음(D16) | macOS, Linux, Windows(WSL2 포함). 훅은 같은 bash 스크립트 | `failIfUnavailable`은 OS별. Windows는 native 기준(샌드박스·watch 없음) |
+| plan 승인 뒤 구현 시작 | 공식 설정 `showClearContextOnPlanAccept`는 승인과 함께 컨텍스트를 비우고 plan만으로 구현을 시작한다(D4). 플레이북은 승인된 plan을 `plan.md`로 커밋한다(S1). 공개 저장소도 plan을 파일로 저장하고 fresh 컨텍스트에서 실행한다(R9, R12) | 설정을 켜고 "Yes, clear context and …"로 승인한다. 비워진 세션이 먼저 plan을 `plan/<작업 이름>.md`로 저장·커밋한다 | AGENTS.md 작업 문서 규칙 두 줄(3-1) |
+| fork 모드 | 기본으로 켜져 있고, fork는 대화 전체를 물려받으며, 켜져 있으면 Claude가 서브에이전트를 기다리지 못한다(D19) | `CLAUDE_CODE_FORK_SUBAGENT=0`으로 끈다 | 없음 |
+| eval 전 git 상태 | skill-creator 형식에는 입력 파일만 있다(R8). 실행 전 셋업 스크립트로 저장소를 만드는 방식은 공식 문서·평가 프레임워크·벤치마크·공개 저장소가 공통으로 쓴다(D8, E1, R15, R16, R17, R10, R12) | 케이스별 `evals/scaffold/<id>.sh`와 `run-skill-eval.sh` | CI도 같은 스크립트로 실행 |
+| 설치 방식 | 공개 하네스는 plugin, `npx skills add`, 고정 위치 clone + 설치 스크립트를 쓴다(R4, R5, R10, R11, R12, R13). plugin은 사용자 설정을 담지 못한다(D25) | 고정 위치 clone + `install.sh --host` (gstack과 같은 방식, R10) | 백업은 `~/.agent-harness-backup/` |
 
 ---
 
@@ -577,6 +600,8 @@ exit 1
 | D21 | Model config (`autoCompactWindow`, 기본 임계값) — `official-docs/model-config.md` |
 | D22 | Context window (compaction 뒤 다시 넣는 것) — `official-docs/context-window.md` |
 | D23 | Costs (`/usage`, 구독 사용량) — `official-docs/costs.md` |
+| D24 | Advanced setup (설치 명령, npm 패키지 `@anthropic-ai/claude-code`) — https://code.claude.com/docs/en/setup |
+| D25 | Plugin manifest reference (`plugin.json` 필드) — https://code.claude.com/docs/en/plugins-reference |
 
 ### Anthropic · OpenAI · Google 자료
 | 코드 | 자료 |
@@ -607,6 +632,9 @@ exit 1
 | K1 | Are Harnesses Worth the Cost? (Naresh Jain, martinfowler.com, 2026-10-13; 측정 없이 제시한 권고) — `blogs/2026-10-13_martinfowler-naresh-jain_are-harnesses-worth-the-cost.md` |
 | G1 | 하네스 수정 기록 실험 (이전 가이드 G1) — `../AI_NATIVE_CODING_AGENT_GUIDE.md` |
 | G2 | Git for Windows: Symbolic links — `official-docs/gitforwindows-symbolic-links.html` |
+| G3 | GitHub Actions 공식 문서: Workflow syntax(Windows에서 `shell: bash`는 Git for Windows bash), Variables(`if: vars.X == 'true'` 예시) — https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax, https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables |
+| G4 | Python 공식 문서: Using Python on Windows (권장 명령 `python`, `python3`는 권장하지 않음) — https://docs.python.org/3/using/windows.html |
+| G5 | MSYS2: Filesystem paths (인자 경로 변환과 `MSYS2_ARG_CONV_EXCL`) — https://www.msys2.org/docs/filesystem-paths/ |
 
 ### 빅테크 저자 논문 (`bigtech-papers/`)
 | 코드 | 논문 |
@@ -678,6 +706,9 @@ exit 1
 | R12 | obra/superpowers (결정 ledger, `subagent-driven-development`, `writing-plans` 항목 크기, `executing-plans` 체크, `using-git-worktrees`) |
 | R13 | cursor/plugins (pstack 원본, Claude Code 대응표, `principle-sequence-verifiable-units`), backnotprop/pstack (도구 중립 미러, `agents/openai.yaml`) |
 | R14 | shanraisshan/claude-code-best-practice (Thariq의 세션 관리 글 사본 `tips/claude-thariq-tips-16-apr-26.md`) |
+| R15 | UKGovernmentBEIS/inspect_ai (`Sample`의 `files`·`setup` 스크립트) — docs/sandboxing.qmd, docs/datasets.qmd |
+| R16 | SWE-bench (`git clone` 뒤 `base_commit`으로 reset) — swebench/image_builder/docker_utils.py |
+| R17 | laude-institute/terminal-bench (task별 셋업 스크립트로 git 상태 생성) — original-tasks/git-leak-recovery/challenge-setup.sh |
 
 ### 커뮤니티 (`community/`)
 | 코드 | 스레드 |

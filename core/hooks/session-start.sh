@@ -17,7 +17,8 @@ if [ "$src" = compact ]; then
     echo "현재 브랜치에 맞는 intent 파일이 없다. 작업 문서는 intent/ 아래에 있다."; exit 0
   fi
   echo "현재 작업의 intent는 intent/$slug.md, spec은 spec/$slug.md, plan은 plan/$slug.md 이다. 두 문서가 다르면 승인된 spec이 우선이고, plan mode 초안과 커밋된 plan이 다르면 커밋된 plan이 기준이다."
-  if [ "$(wc -c < "$f")" -le 15000 ]; then echo "--- intent/$slug.md ---"; cat "$f"
+  n=$(LC_ALL=C.UTF-8 wc -m < "$f" 2>/dev/null) || n=$(wc -c < "$f")         # 훅 출력 한도 10,000자에서 머리말·커밋 몫을 뺀 값
+  if [ "$n" -le 9000 ]; then echo "--- intent/$slug.md ---"; cat "$f"
   else echo "intent 파일이 길어 경로만 넣었다."; fi
   echo "--- 최근 커밋 ---"; git -C "$root" log --oneline -5
   exit 0
@@ -27,8 +28,8 @@ if [ "$src" = startup ]; then
   audit="$HOME/agent-harness/.last-audit"; stamp="$HOME/agent-harness/.audit-notified"
   [ -f "$audit" ] || exit 0
   today=$(date +%F); [ "$(cat "$stamp" 2>/dev/null)" = "$today" ] && exit 0  # 하루 한 번만 알림
-  last=$(head -n1 "$audit"); model=$(field .model); due=""
-  if [ -n "$model" ] && ! tail -n +2 "$audit" | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
+  last=$(head -n1 "$audit" | tr -d '\r'); model=$(field .model); due=""
+  if [ -n "$model" ] && ! tail -n +2 "$audit" | tr -d '\r' | grep -qxF "$model"; then due="모델 $model 로 점검한 기록이 없다"; fi
   ts=$(date -d "$last" +%s 2>/dev/null || date -j -f %F "$last" +%s 2>/dev/null) || exit 0
   days=$(( ($(date +%s) - ts) / 86400 ))
   [ "$days" -ge 30 ] && due="${due:+$due, }마지막 점검 뒤 ${days}일이 지났다"
