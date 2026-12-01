@@ -213,8 +213,10 @@ jobs:
           cd "$(up "$RUNNER_TEMP")/cr"
           sid=$(jq -r '.session_id // empty' "$M/run1.json"); [ -n "$sid" ] || { echo "FAIL: session_id 없음"; exit 1; }
           claude -p --resume "$sid" "/compact" --output-format json > "$M/run2.json" 2> "$M/run2.err"
-          grep -qx precompact "$M/compact.txt" && echo "OK   PreCompact 훅 실행" || { echo "FAIL PreCompact 훅 실행 안 됨"; exit 1; }
-          jq -r '.source // empty' "$M/sessionstart.jsonl" | grep -qx compact && echo "OK   SessionStart(compact) 훅 실행" || { echo "FAIL SessionStart(compact) 훅 실행 안 됨"; exit 1; }
+          echo "exit=$?"
+          show() { echo "--- run2.err"; head -c 2000 "$M/run2.err"; echo; echo "--- run2.json"; head -c 2000 "$M/run2.json"; echo; }
+          grep -qx precompact "$M/compact.txt" 2>/dev/null && echo "OK   PreCompact 훅 실행" || { echo "FAIL PreCompact 훅 실행 안 됨"; show; exit 1; }
+          jq -r '.source // empty' "$M/sessionstart.jsonl" | grep -qx compact && echo "OK   SessionStart(compact) 훅 실행" || { echo "FAIL SessionStart(compact) 훅 실행 안 됨"; show; exit 1; }
 
       - name: 기록 올리기
         if: always()
