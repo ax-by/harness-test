@@ -2,3 +2,5 @@
 core/skills/*-workspace/
 # 하네스 점검 상태 (컴퓨터마다 다름): 점검 기록, 마지막으로 본 모델, 다시 알리기 기록
 .state/
+# skill eval 결과 (run-skill-eval.sh)
+eval-results/

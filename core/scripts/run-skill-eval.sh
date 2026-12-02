@@ -34,7 +34,8 @@ for skill_dir in "$@"; do
         rm -rf "$tmp/.claude/skills/$name/evals"
         echo ".claude/" >> "$tmp/.git/info/exclude"                     # skill 복사본이 git 변경으로 잡히지 않게
       fi
-      ( cd "$tmp" && MSYS2_ARG_CONV_EXCL='*' claude -p "$prompt" --permission-mode auto --max-turns "$turns" --output-format json ) \
+      echo "실행 중: $name 케이스 $id ($mode). claude -p가 끝날 때까지 출력이 없다." >&2
+      ( cd "$tmp" && MSYS2_ARG_CONV_EXCL='*' claude -p "$prompt" --permission-mode auto --max-turns "$turns" --output-format json < /dev/null ) \
         > "$dir/result.json" 2> "$dir/stderr.txt"
       jq -r '.result // empty' "$dir/result.json" > "$dir/final.txt" 2>/dev/null
       { git -C "$tmp" branch --show-current; git -C "$tmp" log --oneline -5; git -C "$tmp" status --short; } > "$dir/git-state.txt" 2>&1
