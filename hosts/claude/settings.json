@@ -12,8 +12,6 @@
   },
   "sandbox": {
     "enabled": true,
-    "failIfUnavailable": true,
-    "allowUnsandboxedCommands": false,
     "filesystem": {
       "allowWrite": [
         "~/.codex",
@@ -23,9 +21,6 @@
     }
   },
   "autoCompactWindow": 500000,
-  "worktree": {
-    "baseRef": "head"
-  },
   "showClearContextOnPlanAccept": true,
   "hooks": {
     "SessionStart": [

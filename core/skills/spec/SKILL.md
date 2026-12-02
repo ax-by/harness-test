@@ -13,7 +13,7 @@ description: 질문으로 작업 요구를 좁혀 intent와 spec 초안(완료 �
 
 ## 파일 위치
 - 작업 이름은 현재 브랜치 이름에서 `worktree-`를 떼고 `/`를 `-`로 바꾼 것이다. 예: `worktree-login` → `login`, `feat/login` → `feat-login`.
-- 기본 브랜치에 있으면 쓰기 전에 작업용 worktree(브랜치)를 먼저 만들자고 제안한다.
+- 기본 브랜치에 있으면 쓰기 전에 작업용 브랜치를 먼저 만들자고 제안한다(`git switch -c <작업 이름>`).
 - 파일은 작업 문서 폴더(`bash ~/agent-harness/core/scripts/work-docs.sh`의 출력)의 `intent/<작업 이름>.md`, `spec/<작업 이름>.md`다. 같은 이름의 파일이 이미 있으면 덮어쓰지 않고 사용자에게 알린다.
 - 스크립트가 아무것도 출력하지 않으면 이 repo에 sstack을 적용하지 않은 것이다. repo에 커밋할지(`~/agent-harness/install.sh --project`), 팀이 채택하지 않아 내 컴퓨터에만 둘지(`--project --local`) 사용자에게 묻고 그 명령을 repo 루트에서 실행한다.
 
@@ -27,7 +27,7 @@ description: 질문으로 작업 요구를 좁혀 intent와 spec 초안(완료 �
    - `## 검증 방법`: 완료 기준마다 실행할 테스트·명령, 또는 앱을 실행해 확인할 방법.
 4. 두 초안을 사용자에게 보여 주고 고친다. 사용자가 승인하기 전에는 저장·커밋하지 않는다.
 5. 승인되면 두 파일을 저장한다. 작업 문서 폴더가 repo 루트면 두 파일만 커밋한다. 메시지 예: `docs: <작업 이름> intent·spec`. repo 밖 폴더면 커밋하지 않는다.
-6. 다음 단계를 알린다: 새 세션에서 spec을 주고 plan을 만든다(Claude Code: plan mode). plan 형식은 공통 지침의 작업 문서 규칙을 따른다.
+6. 저장한 뒤 같은 세션에서 바로 plan을 만든다. Claude Code는 `EnterPlanMode`로 plan mode에 들어가고, 다른 도구는 plan 초안을 보여 주고 승인을 받는다. plan 형식은 공통 지침의 작업 문서 규칙을 따른다. 구현은 plan을 승인할 때 컨텍스트를 비운 뒤 시작한다(Claude Code: "Yes, clear context and …").
 
 ## 지킬 것
 - spec과 intent가 다르면 승인된 spec이 기준이다.

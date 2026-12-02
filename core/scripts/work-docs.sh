@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # core/scripts/work-docs.sh [--local-path] [폴더]
-# 작업 문서 폴더(intent/·spec/·plan/·archive/가 있는 곳)를 출력한다. 훅·skill·install.sh가 같은 규칙을 쓴다.
+# 작업 문서 폴더(intent/·spec/·plan/이 있는 곳)를 출력한다. 훅·skill·install.sh가 같은 규칙을 쓴다.
 #   repo 루트에 표시 파일 .sstack이 있으면 repo 루트를 출력한다(install.sh --project가 만들고 커밋한다).
 #   도구 이름이 들어간 전용 표시로 판단하는 방식은 Spec Kit(.specify/)과 OpenSpec(openspec/)이 쓴다. intent/ 같은 흔한 폴더 이름으로는 판단하지 않는다.
 #   없으면 ~/.sstack/projects/<repo 키>/에 intent/가 있을 때 그 폴더를 출력한다(install.sh --project --local).

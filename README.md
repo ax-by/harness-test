@@ -6,9 +6,9 @@ skill 5개, Claude Code 훅 3종(`SessionStart`, `PreCompact`, `PostToolUse`), �
 
 ## Workflow
 
-1. **격리.** main을 최신으로 맞추고 `claude -w <이름>`으로 worktree에서 시작한다.
+1. **브랜치.** 작업용 브랜치에서 시작한다. 동시에 여러 작업을 할 때만 `claude -w <이름>`으로 worktree를 나눈다.
 2. **정의.** `spec`으로 intent와 spec(완료 기준, 검증 방법)을 쓰고 승인받아 저장한다.
-3. **계획.** `/clear` 뒤 plan mode에서 plan을 쓴다. 승인 메뉴에서 "Yes, clear context and …"를 고르면, 비워진 컨텍스트가 plan을 `plan/<이름>.md`로 저장하고 구현한다. 항목을 끝낼 때마다 그 항목의 테스트를 다시 돌린 뒤 체크한다.
+3. **계획.** spec을 저장한 같은 세션에서 바로 plan mode로 넘어가 plan을 쓴다. 승인 메뉴에서 "Yes, clear context and …"를 고르면, 비워진 컨텍스트가 plan을 `plan/<이름>.md`로 저장하고 구현한다. 항목을 끝낼 때마다 그 항목의 테스트를 다시 돌린 뒤 체크한다.
 4. **확인.** `check-spec`이 구현을 spec과 plan에 대조하고, 실행한 명령과 결과를 근거로 붙인다.
 5. **제출.** `/ship`(Claude Code) 또는 `gh pr create`로 PR을 연다. merge는 사람이 한다.
 
@@ -61,7 +61,7 @@ plugin이 아니라 clone + `install.sh` 방식인 이유는 plugin이 권한·s
   - jq는 Git for Windows에 없다: `winget install jqlang.jq`
   - Python: `winget install 9NQ7512CXL7T -e`(Python install manager). 명령은 `python`을 쓴다.
   - symlink를 위해 개발자 모드를 켠다(설정 > 시스템 > 고급 > For developers).
-  - native Windows에서는 Claude Code sandbox가 동작하지 않는다. 설치 스크립트가 `sandbox.failIfUnavailable`을 `false`로 바꾼다. sandbox가 필요하면 WSL2에서 쓴다.
+  - native Windows에서는 Claude Code sandbox가 동작하지 않아 샌드박스 없이 실행된다. sandbox가 필요하면 WSL2에서 쓴다.
 - Linux·WSL2: sandbox용 `bubblewrap`, `socat`
 
 ## Apply to a project
@@ -76,7 +76,7 @@ plugin이 아니라 clone + `install.sh` 방식인 이유는 plugin이 권한·s
 | | `--project` | `--project --local` |
 |---|---|---|
 | When | 그 repo를 나만 쓰거나, 팀이 하네스 사용에 합의했을 때 | 여러 사람이 쓰는데 팀이 합의하지 않았을 때 |
-| Work docs | repo 루트의 `intent/`·`spec/`·`plan/`·`archive/` (커밋) | `~/.sstack/projects/<repo 키>/` (커밋 안 함) |
+| Work docs | repo 루트의 `intent/`·`spec/`·`plan/` (커밋) | `~/.sstack/projects/<repo 키>/` (커밋 안 함) |
 | Repo files | `AGENTS.md`, `CLAUDE.md`(`@AGENTS.md`), `.claude/settings.json`, `.gitignore`·`.gitattributes`·`.worktreeinclude` 줄, `.sstack`(적용 표시) | 없음 (`.git/info/exclude`에 `.claude/worktrees/`만 더함) |
 | commit-msg hook | `.githooks/commit-msg`. husky·pre-commit·lefthook이나 다른 `core.hooksPath`가 있으면 건너뜀 | 쓰지 않음 |
 

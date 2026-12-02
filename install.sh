@@ -102,7 +102,7 @@ if [ -n "$project" ]; then
     [ -f "$root/.sstack" ] && { echo "이 repo에는 이미 .sstack이 있어 repo에 커밋하는 방식(--project)으로 동작한다." >&2; exit 1; }
     base=$(bash "$H/core/scripts/work-docs.sh" --local-path "$root") || exit 1
     echo "[repo 적용, 커밋 없음] $root"
-    mkdir -p "$base/intent" "$base/spec" "$base/plan" "$base/archive" && echo "  작업 문서 폴더: $base"
+    mkdir -p "$base/intent" "$base/spec" "$base/plan" && echo "  작업 문서 폴더: $base"
     excl="$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd -P)/info/exclude"
     add_lines "$excl" ".claude/worktrees/"
     echo "  repo에 만든 파일이 없다. 작업 규칙은 사용자 지침(~/.claude/CLAUDE.md, ~/.codex/AGENTS.md)에 있고, commit-msg 훅은 쓰지 않는다."
@@ -110,7 +110,7 @@ if [ -n "$project" ]; then
   fi
   echo "[repo 적용, 커밋 대상] $root"
   cd "$root" || exit 1
-  [ -e .sstack ] || { echo "sstack을 적용한 repo다(install.sh --project). 작업 문서(intent/·spec/·plan/·archive/)는 이 repo 루트에 두고 커밋한다." > .sstack; echo "  만듦: .sstack (sstack 적용 표시. 커밋해야 worktree에서도 repo 모드로 동작한다)"; }
+  [ -e .sstack ] || { echo "sstack을 적용한 repo다(install.sh --project). 작업 문서(intent/·spec/·plan/)는 이 repo 루트에 두고 커밋한다." > .sstack; echo "  만듦: .sstack (sstack 적용 표시. 커밋해야 worktree에서도 repo 모드로 동작한다)"; }
   if [ -e AGENTS.md ]; then echo "  있음: AGENTS.md (그대로 둔다)"; else cp "$T/AGENTS.md" AGENTS.md; echo "  만듦: AGENTS.md (명령어·주의할 점을 채운다)"; fi
   if [ ! -e CLAUDE.md ]; then cp "$T/CLAUDE.md" CLAUDE.md; echo "  만듦: CLAUDE.md"
   elif ! grep -qx '@AGENTS.md' CLAUDE.md; then echo "  있음: CLAUDE.md 에 @AGENTS.md 줄이 없다. CLAUDE.md가 있으면 Claude Code는 AGENTS.md를 직접 읽지 않으므로 이 줄을 더한다."
@@ -158,13 +158,11 @@ case "$host" in
     # --local repo의 작업 문서 폴더(~/.sstack)를 작업 폴더 밖 접근 허용 목록에 둔다. 경로는 이 컴퓨터의 절대 경로로 적는다.
     mkdir -p "$HOME/.sstack/projects"; sd="$HOME/.sstack"; [ -n "$win" ] && sd=$(cygpath -m "$sd")
     tmp=$(mktemp)
-    jq --arg py "${py:-python3}" --arg sd "$sd" --argjson win "$([ -n "$win" ] && echo true || echo false)" '
-      (if $win then .sandbox.failIfUnavailable = false else . end)
-      | .hooks.PostToolUse[0].hooks[].command |= sub("^python3 "; $py + " ")
+    jq --arg py "${py:-python3}" --arg sd "$sd" '
+      .hooks.PostToolUse[0].hooks[].command |= sub("^python3 "; $py + " ")
       | .permissions.additionalDirectories = [$sd]
     ' "$H/hosts/claude/settings.json" > "$tmp"
     copy_config "$tmp" "$HOME/.claude/settings.json"; rm -f "$tmp"
-    [ -n "$win" ] && echo "  native Windows: 샌드박스가 없으므로 sandbox.failIfUnavailable 을 false로 넣었다."
     ;;
   codex)
     link "$H/core/AGENTS.md" "$HOME/.codex/AGENTS.md"

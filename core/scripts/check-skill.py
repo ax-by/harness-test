@@ -51,9 +51,9 @@ def check(path: Path):
     else:
         desc = desc.strip()
         if "<" in desc or ">" in desc:
-            errors.append("description에 꺾쇠(< >)를 쓰지 않는다")
+            warnings.append("description의 꺾쇠(< >)는 &lt; &gt;로 표시된다")
         if len(desc) > 1024:
-            errors.append(f"description이 {len(desc)}자다 (최대 1,024자)")
+            warnings.append(f"description이 {len(desc)}자다 (skill-creator 패키징 기준 1,024자)")
         when = fm.get("when_to_use") or ""
         total = len(desc) + len(str(when).strip())
         if total > 1536:

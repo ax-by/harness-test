@@ -1,6 +1,6 @@
 ---
 name: check-spec
-description: 구현이 끝난 작업을 spec의 완료 기준과 plan의 파일 목록에 대조하고, 실행한 명령과 결과를 근거로 붙여 보고한다. 구현 완료를 보고하기 전, PR을 열기 전, 리뷰를 반영해 코드를 고친 뒤에 쓴다.
+description: 구현이 끝난 작업을 spec의 완료 기준과 plan의 파일 목록에 대조하고, 실행한 명령과 결과를 근거로 붙여 보고한다. 구현 완료를 보고하기 전, PR을 열기 전에 쓴다.
 context: fork
 background: false
 ---

@@ -58,8 +58,7 @@ jobs:
           [ -L "$HOME/.claude/skills/spec" ] || { echo "FAIL: skill 폴더 링크가 링크로 보이지 않음"; exit 1; }
           [ -f "$HOME/.claude/skills/spec/SKILL.md" ] || { echo "FAIL: skill 링크가 원본을 가리키지 않음"; exit 1; }
           [ -L "$HOME/.claude/CLAUDE.md" ] && [ -f "$HOME/.claude/CLAUDE.md" ] || { echo "FAIL: CLAUDE.md 파일 링크"; exit 1; }
-          exp=true; [ "$RUNNER_OS" = Windows ] && exp=false
-          jq -e --argjson e "$exp" '.sandbox.failIfUnavailable == $e' "$HOME/.claude/settings.json" >/dev/null || { echo "FAIL: failIfUnavailable"; exit 1; }
+          jq -e '.sandbox.enabled == true and (.sandbox | has("failIfUnavailable") | not)' "$HOME/.claude/settings.json" >/dev/null || { echo "FAIL: sandbox 설정"; exit 1; }
           py=$(jq -r '.hooks.PostToolUse[0].hooks[0].command' "$HOME/.claude/settings.json" | cut -d' ' -f1)
           "$py" -c 'import yaml' || { echo "FAIL: 훅의 Python 명령($py)으로 yaml을 못 읽음"; exit 1; }
           out=$(bash "$H/install.sh" --host claude --yes)
