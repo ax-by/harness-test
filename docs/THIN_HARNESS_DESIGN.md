@@ -91,6 +91,7 @@
   - 하네스 저장소 자체에는 `git config core.hooksPath .githooks`를 설정한다.
   - 설치 위치에 링크가 아닌 파일·폴더가 이미 있으면 `~/.agent-harness-backup/<시각>/` 아래로 옮긴 뒤 연결한다. skill 폴더 안에 백업을 두면 그 백업도 skill로 로드될 수 있다. (D3)
   - 고정 위치에 clone한 뒤 설치 스크립트에 `--host`로 도구를 고르는 방식은 gstack과 같다(`git clone ... ~/gstack && ./setup --host <도구>`). (R10)
+  - skill·훅·공통 지침은 `~/agent-harness/core/scripts`를 고정 경로로 부른다. 다른 곳에 clone하면 skill 링크는 실제 경로로 걸려 동작하지만 스크립트를 못 찾는다(sstack-test 테스트, 2026-12-02). 그래서 `~/agent-harness`가 없으면 설치 스크립트가 이 하네스로 링크하고, 다른 곳을 가리키면 알린다. 고정 위치에 링크를 만들고 다른 checkout은 건드리지 않는 방식은 gstack `setup`과 같다(R10). 공개 저장소 선례는 이 한 곳뿐이고, 주된 근거는 README의 설치 위치와 테스트 실패다(사용자 결정 2026-12-02).
 - **repo 적용:** `install.sh`를 repo 안에서 `--project`로 실행한다. 같은 스크립트가 사용자 폴더 설치와 repo 설치를 옵션으로 나누는 방식은 ECC(`install.sh --target`)와 gstack(`./setup --team`)이 쓴다. (R9, R10) 이미 있는 파일은 덮어쓰지 않고, 다시 실행해도 결과가 같다.
   - `--project`: 그 repo를 나만 쓰거나 팀이 하네스 사용에 합의한 repo. 작업 문서와 repo 파일을 커밋한다. 산출물을 버전 관리에 커밋하는 것은 플레이북 방식이다. (S1, S2) 공유 설정 파일(`.claude/settings.json`, `CLAUDE.md`)은 커밋하면 팀원에게 간다. (D2, D4)
   - `--project --local`: 여러 사람이 쓰는데 팀이 하네스 사용에 합의하지 않은 repo(사용자 결정 2026-12-02, 옵션 이름 포함). repo에 아무것도 커밋하지 않는다. 공식 문서는 팀과 공유하는 파일과 나만 쓰는 파일을 나누고, 나만 쓰는 설정은 사용자 폴더나 git에 올리지 않는 파일에 두라고 한다. (D2, D4) 한 사용자의 무시 패턴은 `.git/info/exclude`에 둔다. (G9) 플레이북은 팀이 함께 쓰는 경우만 다루고 이 경우는 다루지 않는다.

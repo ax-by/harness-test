@@ -38,7 +38,7 @@ Codex에는 `SessionStart`(`compact`)만 걸고, Antigravity에는 훅을 걸지
 
 ## Install
 
-점검 알림 훅이 `~/agent-harness/.state/`를 쓰므로 `~/agent-harness`에 clone한다. Windows에서는 Git Bash에서 실행한다.
+skill·훅이 `~/agent-harness/core/scripts`를 부르므로 `~/agent-harness`에 clone한다. 다른 곳에 clone했으면 설치 스크립트가 `~/agent-harness` 링크를 만든다. Windows에서는 Git Bash에서 실행한다.
 
 ```bash
 git clone https://github.com/sena-1212/sstack.git ~/agent-harness

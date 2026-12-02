@@ -36,7 +36,6 @@ for c in git jq; do
   [ "$c" = jq ] && [ -n "$win" ] && echo "Windows: winget install jqlang.jq (또는 scoop install jq, choco install jq). Git for Windows에는 jq가 들어 있지 않다." >&2
   exit 1
 done
-[ "$(cd "$HOME/agent-harness" 2>/dev/null && pwd -P)" = "$H" ] || echo "주의: 하네스가 $H 에 있다. session-start.sh의 점검 알림은 ~/agent-harness/.state/ 를 쓴다."
 
 backup() {   # 기존 파일·폴더를 ~/.agent-harness-backup/<시각>/<홈 기준 경로>로 옮긴다
   rel=${1#"$HOME"/}; b="$HOME/.agent-harness-backup/$ts/$rel"
@@ -63,6 +62,13 @@ link() {
   fi
   echo "  링크: $dst → $src"
 }
+
+# skill·훅·공통 지침은 ~/agent-harness/core/scripts 를 부른다. 없으면 이 하네스로 링크하고, 다른 곳을 가리키면 알린다.
+hh="$HOME/agent-harness"
+if [ ! -e "$hh" ] && [ ! -L "$hh" ]; then link "$H" "$hh"
+elif [ "$(cd "$hh" 2>/dev/null && pwd -P)" != "$H" ]; then
+  echo "주의: ~/agent-harness 가 이 하네스($H)를 가리키지 않는다. skill·훅·공통 지침이 ~/agent-harness/core/scripts 를 부르므로 같은 하네스로 맞춘다." >&2
+fi
 
 # 설정 복사: 같으면 건너뛰고, 다르면 diff를 보여 준다.
 copy_config() {
